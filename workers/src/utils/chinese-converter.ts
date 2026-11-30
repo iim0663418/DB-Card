@@ -5,8 +5,9 @@
  * (see st-characters.ts / scripts/gen-st-characters.py). No D1, no AI, no learning.
  *
  * Intended for matching only (organization_normalized, search queries): the same function
- * is applied to stored values and to queries, so both sides stay consistent. Characters that
- * are valid traditional forms themselves (台, 后, 里, 干 ...) are deliberately left unchanged.
+ * is applied to stored values and to queries, so both sides stay consistent. A short curated
+ * list of everyday Taiwan traditional chars (台, 后, 里, 干 ...) is deliberately left unchanged;
+ * see KEEP in scripts/gen-st-characters.py.
  */
 
 import { SIMPLIFIED, TRADITIONAL } from './st-characters';

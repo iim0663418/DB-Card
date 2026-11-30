@@ -6,14 +6,19 @@ Source: https://github.com/BYVoid/OpenCC (npm: opencc-data)
 
 Rules (char-level only; used for search-key normalisation, not display):
   - take the first traditional candidate;
-  - skip a char that is itself a valid traditional form (e.g. 台 后 里 干) so that
-    existing traditional text such as 台灣 / 皇后 is never rewritten;
+  - skip chars in KEEP: forms in everyday Taiwan traditional text (台灣, 皇后, 鄰里, 干擾 ...)
+    that must not be rewritten, even though OpenCC also lists them as simplified forms.
+    Do NOT skip every char that lists itself as a candidate: that wrongly drops common
+    simplified chars such as 万 广 厂 价 极 种 确;
   - skip identity pairs.
 """
 import sys, os
 
 src = sys.argv[1]
 version = sys.argv[2] if len(sys.argv) > 2 else 'unknown'
+# Curated: edit deliberately; changing it changes stored normalisation keys (needs a backfill).
+KEEP = set('台后里干于余吃斗占游岩岳采征朴范准')
+
 pairs = []
 for line in open(src, encoding='utf-8'):
     line = line.rstrip('\n')
@@ -21,7 +26,7 @@ for line in open(src, encoding='utf-8'):
         continue
     s, _, rest = line.partition('\t')
     cands = rest.split(' ')
-    if len(s) != 1 or s in cands or cands[0] == s:
+    if len(s) != 1 or s in KEEP or cands[0] == s:
         continue
     if len(cands[0]) != 1:
         continue

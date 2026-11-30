@@ -20,6 +20,7 @@ describe('normalizeToTraditional (static OpenCC char table)', () => {
     expect(s.length).toBe(t.length);
     expect(s.length).toBeGreaterThan(3000);
     expect(s.some((ch, i) => ch === t[i])).toBe(false);
+    for (const keep of Array.from('台后里干')) expect(s).not.toContain(keep);
   });
 
   it.each(BOOTSTRAP)('keeps previous D1 mapping %s -> %s', (simp, trad) => {
@@ -29,6 +30,11 @@ describe('normalizeToTraditional (static OpenCC char table)', () => {
   it('converts simplified org names', () => {
     expect(normalizeToTraditionalSync('奥义智慧科技')).toBe('奧義智慧科技');
     expect(normalizeToTraditionalSync('软件开发')).toBe('軟件開發');
+  });
+
+  it('converts common simplified chars that OpenCC also lists as their own candidate', () => {
+    expect(normalizeToTraditionalSync('万国工厂')).toBe('萬國工廠');
+    expect(normalizeToTraditionalSync('广达价格极确')).toBe('廣達價格極確');
   });
 
   it('leaves traditional text unchanged, including chars that are also simplified forms', () => {

@@ -17,7 +17,7 @@ import sys, os
 src = sys.argv[1]
 version = sys.argv[2] if len(sys.argv) > 2 else 'unknown'
 # Curated: edit deliberately; changing it changes stored normalisation keys (needs a backfill).
-KEEP = set('台后里干于余吃斗占游岩岳采征朴范准')
+KEEP = set('台后里干于余吃斗占游岩岳采征朴范准恒')
 
 pairs = []
 for line in open(src, encoding='utf-8'):

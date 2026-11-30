@@ -38,7 +38,7 @@ describe('normalizeToTraditional (static OpenCC char table)', () => {
   });
 
   it('leaves traditional text unchanged, including chars that are also simplified forms', () => {
-    for (const s of ['台灣大哥大', '臺灣積體電路', '皇后', '里長', '奧義智慧科技']) {
+    for (const s of ['台灣大哥大', '臺灣積體電路', '皇后', '里長', '恒智資安', '奧義智慧科技']) {
       expect(normalizeToTraditionalSync(s)).toBe(s);
     }
   });

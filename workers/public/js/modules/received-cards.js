@@ -327,15 +327,6 @@ const ReceivedCardsAPI = {
     }
   },
 
-  async performOCR(uploadId, signal) {
-    return await this.call('/api/user/received-cards/ocr', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ upload_id: uploadId }),
-      signal
-    });
-  },
-
   async unifiedExtract(uploadId, signal) {
     return await this.call('/api/user/received-cards/unified-extract', {
       method: 'POST',

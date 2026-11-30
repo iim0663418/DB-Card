@@ -6,7 +6,7 @@
 import { Env } from '../types';
 import { TagExtractionResult } from '../types/tags';
 import { saveTags } from '../services/tag-service';
-import { geminiGenerateContent } from '../utils/gemini-client';
+import { geminiGenerateContent, parseGeminiJsonResponse } from '../utils/gemini-client';
 
 /**
  * Generate tags using Gemini (extraction only, no normalization)
@@ -73,20 +73,13 @@ Guidelines:
       return cards.map(() => null);
     }
 
-    const data = await response.json() as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) {
-      console.error('[AutoTag] No response text from Gemini');
+    const data = await response.json();
+    const results = parseGeminiJsonResponse<TagExtractionResult[]>(data, 'AutoTag', 'array');
+    if (!Array.isArray(results)) {
+      console.error('[AutoTag] Unexpected response shape (not an array)');
       return cards.map(() => null);
     }
 
-    const results = JSON.parse(text) as TagExtractionResult[];
-    
     const orderedResults: Array<TagExtractionResult | null> = cards.map((_, index) => {
       const result = results.find(r => r.card_index === index + 1);
       return result || null;

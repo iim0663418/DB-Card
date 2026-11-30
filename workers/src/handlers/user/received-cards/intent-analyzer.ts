@@ -4,7 +4,7 @@
  */
 
 import type { Env } from '../../../types';
-import { geminiGenerateContent } from '../../../utils/gemini-client';
+import { geminiGenerateContent, parseGeminiJsonResponse } from '../../../utils/gemini-client';
 
 export interface IntentAnalysisResult {
   intent: 'exact_match' | 'explore' | 'relationship' | 'invalid';
@@ -139,7 +139,7 @@ async function callGemini(
       generationConfig: {
         responseMimeType: 'application/json',
         responseJsonSchema: RESPONSE_SCHEMA,
-        maxOutputTokens: 512,  // Increased for thinking tokens
+        maxOutputTokens: 1024,  // Thinking tokens count against this; 512 risked truncating the JSON
         thinkingConfig: {
           thinkingLevel: 'MINIMAL'  // Minimal thinking for fast intent classification
         }
@@ -158,10 +158,7 @@ async function callGemini(
     }
 
     const data = await response.json() as any;
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) throw new Error('Empty Gemini response');
-
-    const parsed = JSON.parse(text);
+    const parsed = parseGeminiJsonResponse<any>(data, 'IntentAnalyzer');
     return {
       intent: parsed.intent ?? FALLBACK.intent,
       entities: parsed.entities ?? {},

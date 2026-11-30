@@ -20,7 +20,6 @@ import { handleRevocationHistory } from './handlers/user/history';
 import { handleUserLogout } from './handlers/user/logout';
 import { handleUpload } from './handlers/user/received-cards/upload';
 import { handleExtractDraft } from './handlers/user/cards/extract-draft';
-import { handleOCR } from './handlers/user/received-cards/ocr';
 import { handleEnrich } from './handlers/user/received-cards/enrich';
 import { handleUnifiedExtract } from './handlers/user/received-cards/unified-extract';
 import { handleSaveCard, handleListCards as handleListReceivedCards, handleUpdateCard as handleUpdateReceivedCard, handleDeleteCard as handleDeleteReceivedCard, handlePatchCard as handlePatchReceivedCard } from './handlers/user/received-cards/crud';
@@ -404,10 +403,6 @@ export default {
 
     if (url.pathname === '/api/user/received-cards/unified-extract' && request.method === 'POST') {
       return addMinimalSecurityHeaders(await handleUnifiedExtract(request, env, ctx));
-    }
-
-    if (url.pathname === '/api/user/received-cards/ocr' && request.method === 'POST') {
-      return addMinimalSecurityHeaders(await handleOCR(request, env));
     }
 
     if (url.pathname === '/api/user/received-cards/enrich' && request.method === 'POST') {

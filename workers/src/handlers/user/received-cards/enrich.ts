@@ -5,6 +5,7 @@ import type { Env } from '../../../types';
 import { verifyOAuth } from '../../../middleware/oauth';
 import { jsonResponse, errorResponse } from '../../../utils/response';
 import { throwGeminiHttpError } from '../../../utils/ocr-helpers';
+import { parseGeminiJsonResponse } from '../../../utils/gemini-client';
 import { geminiGenerateContent } from '../../../utils/gemini-client';
 
 interface EnrichRequest {
@@ -26,6 +27,19 @@ interface EnrichResult {
   website: string | null;            // 公司網站
   address: string | null;            // 公司地址
 }
+
+const ENRICH_SCHEMA = {
+  type: 'object',
+  properties: {
+    company_summary: { type: ['string', 'null'] },
+    organization_full: { type: ['string', 'null'] },
+    organization_en: { type: ['string', 'null'] },
+    organization_alias: { type: ['string', 'null'] },
+    website: { type: ['string', 'null'] },
+    address: { type: ['string', 'null'] }
+  },
+  required: ['company_summary', 'organization_full', 'organization_en', 'organization_alias', 'website', 'address']
+};
 
 /**
  * Call Gemini API with Google Search Grounding
@@ -61,7 +75,15 @@ async function performEnrichment(
 
   const response = await geminiGenerateContent(apiKey, model, {
     contents: [{ parts: [{ text: prompt }] }],
-    tools: [{ google_search: {} }]
+    tools: [{ google_search: {} }],
+    // Constrain output to JSON (same combination as unified-extract: grounding + schema).
+    // Thinking tokens count against maxOutputTokens, so cap them to avoid truncation.
+    generationConfig: {
+      responseMimeType: 'application/json',
+      responseJsonSchema: ENRICH_SCHEMA,
+      maxOutputTokens: 4096,
+      thinkingConfig: { thinkingLevel: 'LOW' }
+    }
   });
 
   if (!response.ok) {
@@ -70,7 +92,6 @@ async function performEnrichment(
 
   const data = await response.json() as any;
   const candidate = data.candidates?.[0];
-  const text = candidate?.content?.parts?.[0]?.text;
   const metadata = candidate?.groundingMetadata;
 
   // Extract sources
@@ -79,53 +100,35 @@ async function performEnrichment(
     title: chunk.web?.title || ''
   })).filter((s: any) => s.uri) || [];
 
-  if (!text) {
-    return {
-      company_summary: null,
-      
-      sources,
-      organization_full: null,
-      organization_en: null,
-      organization_alias: null,
-      website: null,
-      address: null
-    };
-  }
+  const empty: EnrichResult = {
+    company_summary: null,
+    sources,
+    organization_full: null,
+    organization_en: null,
+    organization_alias: null,
+    website: null,
+    address: null
+  };
 
-  // Parse JSON (handle markdown code blocks)
-  let cleanText = text.trim();
-  if (cleanText.startsWith('```json')) {
-    cleanText = cleanText.replace(/```json\n?/g, '').replace(/```\n?$/g, '');
-  } else if (cleanText.startsWith('```')) {
-    cleanText = cleanText.replace(/```\n?/g, '');
-  }
-
+  // Enrichment is best-effort: on blocked / truncated / unparseable output return the sources only.
+  // parseGeminiJsonResponse logs non-PII diagnostics (finishReason, usage, model) for each failure.
+  let result: Record<string, unknown>;
   try {
-    const result = JSON.parse(cleanText);
-    return {
-      company_summary: result.company_summary || null,
-      
-      sources,
-      organization_full: result.organization_full || null,
-      organization_en: result.organization_en || null,
-      organization_alias: result.organization_alias || null,
-      website: result.website || null,
-      address: result.address || null
-    };
-  } catch (_error) {
-    console.error('Failed to parse enrichment result:', cleanText);
-    // Return partial result with sources
-    return {
-      company_summary: null,
-      
-      sources,
-      organization_full: null,
-      organization_en: null,
-      organization_alias: null,
-      website: null,
-      address: null
-    };
+    result = parseGeminiJsonResponse<Record<string, unknown>>(data, 'Enrich');
+  } catch {
+    return empty;
   }
+
+  const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null);
+  return {
+    company_summary: str(result.company_summary),
+    sources,
+    organization_full: str(result.organization_full),
+    organization_en: str(result.organization_en),
+    organization_alias: str(result.organization_alias),
+    website: str(result.website),
+    address: str(result.address)
+  };
 }
 
 /**

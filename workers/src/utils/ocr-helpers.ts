@@ -62,9 +62,11 @@ export async function retryWithBackoff<T>(
 }
 
 /**
- * 3-stage JSON parser: direct → markdown strip → brace balancing
+ * 3-stage JSON parser: direct -> markdown/format fixes -> bracket balancing.
+ * `expect` picks which top-level structure to recover when the text has surrounding prose
+ * or was cut off: 'object' (default) starts at the first "{", 'array' at the first "[".
  */
-export function parseGeminiJSON(text: string): unknown {
+export function parseGeminiJSON(text: string, expect: 'object' | 'array' = 'object'): unknown {
   let jsonString = text.trim();
 
   // Stage 1: Remove markdown code blocks
@@ -84,14 +86,14 @@ export function parseGeminiJSON(text: string): unknown {
   jsonString = jsonString.replace(/\\'/g, "'");
   jsonString = jsonString.replace(/,(\s*[}\]])/g, '$1');
 
-  // Stage 3: Brace balancing
-  const firstBraceIndex = jsonString.indexOf('{');
-  if (firstBraceIndex !== -1) {
-    let braceDepth = 0;
+  // Stage 3: Bracket balancing (cuts trailing prose, closes truncated structures)
+  const startIndex = jsonString.indexOf(expect === 'array' ? '[' : '{');
+  if (startIndex !== -1) {
+    const closers: string[] = [];
     let inString = false;
     let stringQuote = '';
     let isEscaped = false;
-    let endIndex = firstBraceIndex;
+    let endIndex = startIndex;
 
     for (; endIndex < jsonString.length; endIndex++) {
       const ch = jsonString[endIndex];
@@ -104,22 +106,22 @@ export function parseGeminiJSON(text: string): unknown {
         } else if (ch === stringQuote) {
           inString = false;
         }
-      } else {
-        if (ch === '"' || ch === "'") {
-          inString = true;
-          stringQuote = ch;
-        } else if (ch === '{') {
-          braceDepth++;
-        } else if (ch === '}') {
-          braceDepth--;
-          if (braceDepth === 0) { endIndex++; break; }
-        }
+      } else if (ch === '"' || ch === "'") {
+        inString = true;
+        stringQuote = ch;
+      } else if (ch === '{') {
+        closers.push('}');
+      } else if (ch === '[') {
+        closers.push(']');
+      } else if (ch === '}' || ch === ']') {
+        closers.pop();
+        if (closers.length === 0) { endIndex++; break; }
       }
     }
 
-    jsonString = jsonString.slice(firstBraceIndex, endIndex).trim();
+    jsonString = jsonString.slice(startIndex, endIndex).trim();
     if (inString) jsonString += stringQuote;
-    while (braceDepth > 0) { jsonString += '}'; braceDepth--; }
+    while (closers.length > 0) jsonString += closers.pop();
   }
 
   return JSON.parse(jsonString);

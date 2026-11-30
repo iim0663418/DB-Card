@@ -41,16 +41,6 @@ name = "RATE_LIMITER"
 class_name = "RateLimiterDO"
 script_name = "db-card-staging"
 
-[[durable_objects.bindings]]
-name = "LEARNING_COUNTER"
-class_name = "LearningCounter"
-script_name = "db-card-staging"
-
-[[durable_objects.bindings]]
-name = "LEARNING_BATCHER"
-class_name = "LearningBatcher"
-script_name = "db-card-staging"
-
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["RateLimiterDO"]
@@ -62,6 +52,11 @@ new_sqlite_classes = ["LearningCounter"]
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["LearningBatcher"]
+
+# v4: learning DOs removed (S2T conversion is now a static table). Destroys their stored data.
+[[migrations]]
+tag = "v4"
+deleted_classes = ["LearningCounter", "LearningBatcher"]
 
 # R2 Bucket for Card Images (Staging)
 # Directory structure:

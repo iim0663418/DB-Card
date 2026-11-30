@@ -820,9 +820,6 @@ export default {
     const { syncCardEmbeddings } = await import('./cron/sync-card-embeddings');
     await syncCardEmbeddings(env);
 
-    const { retryLearningQueue } = await import('./cron/retry-learning-queue');
-    await retryLearningQueue(env);
-
     const { deduplicateCards } = await import('./cron/deduplicate-cards');
     await deduplicateCards(env);
 
@@ -851,5 +848,3 @@ export default {
 
 // Export Durable Object classes
 export { RateLimiterDO };
-export { LearningCounter } from './durable-objects/learning-counter';
-export { LearningBatcher } from './durable-objects/learning-batcher';

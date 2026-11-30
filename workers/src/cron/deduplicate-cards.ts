@@ -4,7 +4,7 @@ import { EMBEDDING_DIMENSIONS } from '../utils/embedding';
 
 /**
  * 漏斗式名片去重（每日 02:00 UTC 執行）
- * 階段 1: Blocking → 階段 2: String Matching → 階段 3: Vectorize（皆為本地計算，不呼叫 Gemini）
+ * 階段 1: Blocking → 階段 2a: Email+姓名完全相同 → 階段 2b: String Matching → 階段 3: Vectorize（皆為本地計算，不呼叫 Gemini）
  */
 export async function deduplicateCards(env: Env): Promise<{ merged: number }> {
   let merged = 0;
@@ -43,7 +43,18 @@ export async function deduplicateCards(env: Env): Promise<{ merged: number }> {
           if (processedPairs.has(pairKey)) continue;
           processedPairs.add(pairKey);
 
-          // 階段 2: String Matching
+          // 階段 2a: 確定性規則 - Email 與姓名皆相同即視為同一人
+          if (isSameEmailAndName(cardA, cardB)) {
+            await mergeCards(env, cardA, cardB, {
+              score: 100,
+              reason: 'Exact match: same email and name'
+            });
+            mergedCards.add(cardB.uuid);
+            merged++;
+            continue;
+          }
+
+          // 階段 2b: String Matching
           const stringSimilarity = calculateStringSimilarity(cardA, cardB);
 
           if (stringSimilarity.score > 90) {
@@ -122,6 +133,18 @@ export async function deduplicateCards(env: Env): Promise<{ merged: number }> {
 
   console.log(`[Deduplicate] Merged ${merged} cards`);
   return { merged };
+}
+
+/**
+ * 確定性規則：兩張名片都有 Email，且 Email 與姓名在正規化後完全相同。
+ * 正規化 = 去頭尾空白 + 小寫 + 合併連續空白。任一方 Email 或姓名為空則不成立。
+ */
+export function isSameEmailAndName(cardA: any, cardB: any): boolean {
+  const norm = (v: unknown) =>
+    typeof v === 'string' ? v.trim().toLowerCase().replace(/\s+/g, ' ') : '';
+  const emailA = norm(cardA?.email);
+  const nameA = norm(cardA?.full_name);
+  return emailA !== '' && nameA !== '' && emailA === norm(cardB?.email) && nameA === norm(cardB?.full_name);
 }
 
 /**

@@ -174,14 +174,20 @@ function groupByBlocking(cards: any[]): any[][] {
  * String Similarity (簡化版 Levenshtein)
  */
 export function calculateStringSimilarity(cardA: any, cardB: any): { score: number; reason: string } {
-  const emailMatch = cardA.email === cardB.email ? 100 : 0;
-  const phoneMatch = cardA.phone === cardB.phone ? 100 : 0;
-  
+  // 空值（null / undefined / ''）一律視為「無資料」：不相等、也不互相包含。
+  // 否則 null === null 與 ''.includes('') 都會誤得分。
+  const has = (v: unknown): v is string => typeof v === 'string' && v !== '';
+  const same = (x: unknown, y: unknown) => has(x) && has(y) && x === y;
+  const contains = (x: unknown, y: unknown) => has(x) && has(y) && (x.includes(y) || y.includes(x));
+
+  const emailMatch = same(cardA.email, cardB.email) ? 100 : 0;
+  const phoneMatch = same(cardA.phone, cardB.phone) ? 100 : 0;
+
   // 簡化：使用字串包含判斷
-  const nameSim = cardA.full_name === cardB.full_name ? 100 : 
-                  cardA.full_name.includes(cardB.full_name) || cardB.full_name.includes(cardA.full_name) ? 70 : 0;
-  const orgSim = cardA.organization === cardB.organization ? 100 :
-                 cardA.organization.includes(cardB.organization) || cardB.organization.includes(cardA.organization) ? 70 : 0;
+  const nameSim = same(cardA.full_name, cardB.full_name) ? 100 :
+                  contains(cardA.full_name, cardB.full_name) ? 70 : 0;
+  const orgSim = same(cardA.organization, cardB.organization) ? 100 :
+                 contains(cardA.organization, cardB.organization) ? 70 : 0;
 
   const weighted = 
     emailMatch * 0.4 +

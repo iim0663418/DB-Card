@@ -5,6 +5,7 @@ import type { Env, UserCardExtractDraft } from '../../../types';
 import { verifyOAuth } from '../../../middleware/oauth';
 import { jsonResponse, errorResponse } from '../../../utils/response';
 import { arrayBufferToBase64Chunked, retryWithBackoff, parseGeminiJSON, throwGeminiHttpError, mapGeminiError } from '../../../utils/ocr-helpers';
+import { geminiGenerateContent } from '../../../utils/gemini-client';
 
 // No google_search here, so a single call is much faster than unified-extract.
 const GEMINI_CALL_TIMEOUT_MS = 90_000;
@@ -81,33 +82,25 @@ async function performSelfCardExtract(
 ): Promise<UserCardExtractDraft['fields']> {
   let response: Response;
   try {
-    response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      signal: AbortSignal.timeout(GEMINI_CALL_TIMEOUT_MS),
-      body: JSON.stringify({
-        contents: [{
-          parts: [
-            { text: EXTRACT_PROMPT },
-            { inline_data: { mime_type: mimeType, data: imageBase64 } }
-          ]
-        }],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          responseJsonSchema: responseSchema,
-          maxOutputTokens: 4096
-        },
-        safetySettings: [
-          { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
-          { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
-          { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE' },
-          { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_NONE' }
+    response = await geminiGenerateContent(apiKey, model, {
+      contents: [{
+        parts: [
+          { text: EXTRACT_PROMPT },
+          { inline_data: { mime_type: mimeType, data: imageBase64 } }
         ]
-      })
-    }
-  );
+      }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseJsonSchema: responseSchema,
+        maxOutputTokens: 4096
+      },
+      safetySettings: [
+        { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
+        { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
+        { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE' },
+        { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_NONE' }
+      ]
+    }, AbortSignal.timeout(GEMINI_CALL_TIMEOUT_MS));
   } catch (e) {
     if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
       console.error('[ExtractDraft] Gemini call timed out', JSON.stringify({ budgetMs: GEMINI_CALL_TIMEOUT_MS }));

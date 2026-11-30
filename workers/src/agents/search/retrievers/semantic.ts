@@ -5,6 +5,7 @@
 
 import type { Env } from '../../../types';
 import type { SearchResult } from '../types';
+import { geminiEmbedContent } from '../../../utils/gemini-client';
 
 const SCORE_THRESHOLD = 0.7;
 
@@ -24,22 +25,11 @@ export async function semanticSearch(
 
   try {
     // Generate embedding
-    const embeddingResponse = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_EMBEDDING_MODEL}:embedContent`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': env.GEMINI_API_KEY,
-        },
-        body: JSON.stringify({
-          model: `models/${env.GEMINI_EMBEDDING_MODEL}`,
-          content: { parts: [{ text: query }] },
-          outputDimensionality: 768,
-        }),
-        signal: AbortSignal.timeout(2000),
-      },
-    );
+    const embeddingResponse = await geminiEmbedContent(env.GEMINI_API_KEY, env.GEMINI_EMBEDDING_MODEL, {
+      model: `models/${env.GEMINI_EMBEDDING_MODEL}`,
+      content: { parts: [{ text: query }] },
+      outputDimensionality: 768,
+    }, AbortSignal.timeout(2000));
 
     if (!embeddingResponse.ok) {
       console.error('Embedding generation failed:', embeddingResponse.status);

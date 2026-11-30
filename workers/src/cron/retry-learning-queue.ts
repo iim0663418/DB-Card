@@ -1,4 +1,5 @@
 import type { Env } from '../types';
+import { geminiGenerateContent } from '../utils/gemini-client';
 
 export async function retryLearningQueue(env: Env): Promise<void> {
   const now = Date.now();
@@ -36,25 +37,18 @@ export async function retryLearningQueue(env: Env): Promise<void> {
 
     const userQuery = `請將以下字元轉換為繁體字（如果已是繁體則保持不變）：\n\n字元：${chars.join(', ')}`;
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_LITE_MODEL}:generateContent`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-        body: JSON.stringify({
-          system_instruction: {
-            parts: [{ text: systemInstruction }]
-          },
-          contents: [{
-            parts: [{ text: userQuery }],
-            role: 'user'
-          }],
-          generationConfig: {
-            response_mime_type: 'application/json'
-          }
-        })
+    const response = await geminiGenerateContent(env.GEMINI_API_KEY, env.GEMINI_LITE_MODEL, {
+      system_instruction: {
+        parts: [{ text: systemInstruction }]
+      },
+      contents: [{
+        parts: [{ text: userQuery }],
+        role: 'user'
+      }],
+      generationConfig: {
+        response_mime_type: 'application/json'
       }
-    );
+    });
 
     if (!response.ok) {
       const body = await response.text().catch(() => '');

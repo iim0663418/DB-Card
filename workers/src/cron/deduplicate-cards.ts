@@ -1,5 +1,6 @@
 import type { Env } from '../types';
 import { cosineSimilarity, getVectorsByIds } from '../utils/vector-similarity';
+import { geminiGenerateContent } from '../utils/gemini-client';
 
 /**
  * 漏斗式名片去重（每日 02:00 UTC 執行）
@@ -244,20 +245,13 @@ async function geminiDuplicateCheck(env: Env, cardA: any, cardB: any): Promise<{
   };
 
   try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL}:generateContent`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseMimeType: "application/json",
-            responseSchema: schema
-          }
-        })
+    const response = await geminiGenerateContent(env.GEMINI_API_KEY, env.GEMINI_MODEL, {
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseSchema: schema
       }
-    );
+    });
 
     const data = await response.json() as any;
     const text = data.candidates[0].content.parts[0].text;

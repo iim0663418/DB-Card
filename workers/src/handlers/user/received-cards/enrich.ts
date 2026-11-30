@@ -5,6 +5,7 @@ import type { Env } from '../../../types';
 import { verifyOAuth } from '../../../middleware/oauth';
 import { jsonResponse, errorResponse } from '../../../utils/response';
 import { throwGeminiHttpError } from '../../../utils/ocr-helpers';
+import { geminiGenerateContent } from '../../../utils/gemini-client';
 
 interface EnrichRequest {
   upload_id?: string;      // Optional: for upload flow
@@ -58,17 +59,10 @@ async function performEnrichment(
 - 不要包含個人隱私
 - 不要添加解釋文字`;
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        tools: [{ google_search: {} }]
-      })
-    }
-  );
+  const response = await geminiGenerateContent(apiKey, model, {
+    contents: [{ parts: [{ text: prompt }] }],
+    tools: [{ google_search: {} }]
+  });
 
   if (!response.ok) {
     await throwGeminiHttpError(response, 'Enrich');

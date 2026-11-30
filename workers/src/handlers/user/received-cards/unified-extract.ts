@@ -7,6 +7,7 @@ import { verifyOAuth } from '../../../middleware/oauth';
 import { jsonResponse, errorResponse } from '../../../utils/response';
 import { arrayBufferToBase64Chunked, retryWithBackoff, parseGeminiJSON, throwGeminiHttpError, mapGeminiError } from '../../../utils/ocr-helpers';
 import { checkAiExtractRateLimit } from '../../../middleware/rate-limit';
+import { geminiGenerateContent } from '../../../utils/gemini-client';
 
 // Time budget (deliberately generous: Gemini vision + multi-query Google Search can be slow).
 // The frontend aborts at 360s (received-cards.js unifiedExtract timeoutMs), so the server total
@@ -189,38 +190,30 @@ Fallback (set personal_summary_status accordingly):
 
   let response: Response;
   try {
-    response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        signal: AbortSignal.timeout(GEMINI_CALL_TIMEOUT_MS),
-        body: JSON.stringify({
-          contents: [{
-            parts: [
-              { text: prompt },
-              { inline_data: { mime_type: mimeType, data: imageBase64 } }
-            ]
-          }],
-          // Use Google Search for web enrichment
-          tools: [{ google_search: {} }],
-          generationConfig: {
-            responseMimeType: "application/json",
-            responseJsonSchema: responseSchema,
-            maxOutputTokens: 8192,
-            // Thinking tokens count against the output budget (see intent-analyzer.ts).
-            // Without an explicit level the model default raises both latency and MAX_TOKENS risk.
-            thinkingConfig: { thinkingLevel: 'LOW' }
-          },
-          safetySettings: [
-            { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_NONE" },
-            { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_NONE" },
-            { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_NONE" },
-            { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_NONE" }
-          ]
-        })
-      }
-    );
+    response = await geminiGenerateContent(apiKey, model, {
+      contents: [{
+        parts: [
+          { text: prompt },
+          { inline_data: { mime_type: mimeType, data: imageBase64 } }
+        ]
+      }],
+      // Use Google Search for web enrichment
+      tools: [{ google_search: {} }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        responseJsonSchema: responseSchema,
+        maxOutputTokens: 8192,
+        // Thinking tokens count against the output budget (see intent-analyzer.ts).
+        // Without an explicit level the model default raises both latency and MAX_TOKENS risk.
+        thinkingConfig: { thinkingLevel: 'LOW' }
+      },
+      safetySettings: [
+        { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_NONE" },
+        { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_NONE" },
+        { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_NONE" },
+        { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_NONE" }
+      ]
+    }, AbortSignal.timeout(GEMINI_CALL_TIMEOUT_MS));
   } catch (e) {
     if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
       console.error('[UnifiedExtract] Gemini call timed out', JSON.stringify({ budgetMs: GEMINI_CALL_TIMEOUT_MS }));

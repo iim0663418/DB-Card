@@ -6,6 +6,7 @@
 import { Env } from '../types';
 import { TagExtractionResult } from '../types/tags';
 import { saveTags } from '../services/tag-service';
+import { geminiGenerateContent } from '../utils/gemini-client';
 
 /**
  * Generate tags using Gemini (extraction only, no normalization)
@@ -41,42 +42,31 @@ Guidelines:
 - Return array with card_index (1-based)`;
 
   try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${env.GEMINI_MODEL}:generateContent`,
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': env.GEMINI_API_KEY,
-        },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            responseSchema: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  card_index: { type: 'number' },
-                  industry: { type: 'string', nullable: true },
-                  location: { type: 'string', nullable: true },
-                  expertise: {
-                    type: 'array',
-                    items: { type: 'string' },
-                    maxItems: 3,
-                    nullable: true
-                  },
-                  seniority: { type: 'string', nullable: true }
-                },
-                required: ['card_index']
-              }
-            }
+    const response = await geminiGenerateContent(env.GEMINI_API_KEY, env.GEMINI_MODEL, {
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              card_index: { type: 'number' },
+              industry: { type: 'string', nullable: true },
+              location: { type: 'string', nullable: true },
+              expertise: {
+                type: 'array',
+                items: { type: 'string' },
+                maxItems: 3,
+                nullable: true
+              },
+              seniority: { type: 'string', nullable: true }
+            },
+            required: ['card_index']
           }
-        }),
-        signal: AbortSignal.timeout(30000)
+        }
       }
-    );
+    }, AbortSignal.timeout(30000));
 
     if (!response.ok) {
       console.error('[AutoTag] Gemini batch error:', response.status);

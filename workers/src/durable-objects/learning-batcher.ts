@@ -5,6 +5,7 @@
  */
 
 import type { Env } from '../types';
+import { geminiGenerateContent } from '../utils/gemini-client';
 
 export class LearningBatcher {
   private state: DurableObjectState;
@@ -80,20 +81,13 @@ export class LearningBatcher {
     const prompt = `你是簡繁體轉換專家。只轉換簡體字，繁體字保持不變。返回 JSON 格式：{"简": "繁", ...}，每個字元都要返回。\n\n字元：${JSON.stringify(chars)}`;
 
     try {
-      const apiResponse = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${this.env.GEMINI_MODEL}:generateContent`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': this.env.GEMINI_API_KEY },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0,
-              response_mime_type: 'application/json'
-            }
-          })
+      const apiResponse = await geminiGenerateContent(this.env.GEMINI_API_KEY, this.env.GEMINI_MODEL, {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0,
+          response_mime_type: 'application/json'
         }
-      );
+      });
 
       if (!apiResponse.ok) {
         const errBody = await apiResponse.text().catch(() => '');

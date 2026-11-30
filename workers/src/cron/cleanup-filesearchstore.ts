@@ -9,6 +9,7 @@
  */
 
 import type { Env } from '../types';
+import { geminiRequest } from '../utils/gemini-client';
 
 /**
  * Cleanup FileSearchStore documents older than 2 years
@@ -24,8 +25,7 @@ export async function cleanupFileSearchStore(env: Env): Promise<{ deleted: numbe
 
   try {
     // List all documents
-    const listUrl = `https://generativelanguage.googleapis.com/v1beta/${env.FILE_SEARCH_STORE_NAME}/documents`;
-    const listResponse = await fetch(listUrl, { headers: { 'x-goog-api-key': env.GEMINI_API_KEY } });
+    const listResponse = await geminiRequest(env.GEMINI_API_KEY, `${env.FILE_SEARCH_STORE_NAME}/documents`, { method: 'GET' });
 
     if (!listResponse.ok) {
       throw new Error(`List failed (${listResponse.status})`);
@@ -46,8 +46,7 @@ export async function cleanupFileSearchStore(env: Env): Promise<{ deleted: numbe
 
     // Delete old documents
     for (const doc of oldDocuments) {
-      const deleteUrl = `https://generativelanguage.googleapis.com/v1beta/${doc.name}?force=true`;
-      const deleteResponse = await fetch(deleteUrl, { method: 'DELETE', headers: { 'x-goog-api-key': env.GEMINI_API_KEY } });
+      const deleteResponse = await geminiRequest(env.GEMINI_API_KEY, `${doc.name}?force=true`, { method: 'DELETE' });
 
       if (deleteResponse.ok) {
         deleted++;

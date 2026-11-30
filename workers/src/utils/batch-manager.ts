@@ -11,6 +11,7 @@
  */
 
 import type { Env } from '../types';
+import { geminiBatchGenerateContent, geminiRequest } from './gemini-client';
 
 export type BatchJobType = 'auto_tag' | 'deduplicate';
 export type BatchJobStatus = 
@@ -85,29 +86,19 @@ export class BatchJobManager {
     }));
 
     // 2. Call Gemini Batch API (correct format per official docs)
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${this.env.GEMINI_MODEL}:batchGenerateContent`,
-      {
-        method: 'POST',
-        headers: {
-          'x-goog-api-key': this.env.GEMINI_API_KEY,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          batch: {
-            display_name: `${config.jobType}-${now}`,
-            input_config: {
-              requests: {
-                requests: requests.map(r => ({
-                  request: r.request,
-                  metadata: { key: r.key }
-                }))
-              }
-            }
+    const response = await geminiBatchGenerateContent(this.env.GEMINI_API_KEY, this.env.GEMINI_MODEL, {
+      batch: {
+        display_name: `${config.jobType}-${now}`,
+        input_config: {
+          requests: {
+            requests: requests.map(r => ({
+              request: r.request,
+              metadata: { key: r.key }
+            }))
           }
-        })
+        }
       }
-    );
+    });
 
     if (!response.ok) {
       const errorText = await response.text();
@@ -205,12 +196,7 @@ export class BatchJobManager {
 
     try {
       // Query Gemini job status
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/${job.job_name}`,
-        {
-          headers: { 'x-goog-api-key': this.env.GEMINI_API_KEY }
-        }
-      );
+      const response = await geminiRequest(this.env.GEMINI_API_KEY, job.job_name, { method: 'GET' });
 
       if (!response.ok) {
         throw new Error(`Failed to query job status: ${response.status}`);

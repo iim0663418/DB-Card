@@ -5,6 +5,7 @@ import type { Env } from '../../../types';
 import { verifyOAuth } from '../../../middleware/oauth';
 import { jsonResponse, errorResponse } from '../../../utils/response';
 import { throwGeminiHttpError } from '../../../utils/ocr-helpers';
+import { geminiGenerateContent } from '../../../utils/gemini-client';
 
 interface OCRRequest {
   upload_id: string;
@@ -83,21 +84,14 @@ vCard 標準辨識規則：
 9. 無法辨識的欄位填 null
 10. 不要添加解釋文字或 markdown 標記`;
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-      body: JSON.stringify({
-        contents: [{
-          parts: [
-            { text: prompt },
-            { inline_data: { mime_type: mimeType, data: imageBase64 } }
-          ]
-        }]
-      })
-    }
-  );
+  const response = await geminiGenerateContent(apiKey, model, {
+    contents: [{
+      parts: [
+        { text: prompt },
+        { inline_data: { mime_type: mimeType, data: imageBase64 } }
+      ]
+    }]
+  });
 
   if (!response.ok) {
     await throwGeminiHttpError(response, 'OCR');

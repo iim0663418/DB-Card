@@ -4,6 +4,7 @@
  */
 
 import type { Env } from '../../../types';
+import { geminiGenerateContent } from '../../../utils/gemini-client';
 
 export interface IntentAnalysisResult {
   intent: 'exact_match' | 'explore' | 'relationship' | 'invalid';
@@ -133,25 +134,17 @@ async function callGemini(
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
   try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-        signal: controller.signal,
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: PROMPT + query }] }],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            responseJsonSchema: RESPONSE_SCHEMA,
-            maxOutputTokens: 512,  // Increased for thinking tokens
-            thinkingConfig: {
-              thinkingLevel: 'MINIMAL'  // Minimal thinking for fast intent classification
-            }
-          },
-        }),
-      }
-    );
+    const response = await geminiGenerateContent(apiKey, model, {
+      contents: [{ parts: [{ text: PROMPT + query }] }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseJsonSchema: RESPONSE_SCHEMA,
+        maxOutputTokens: 512,  // Increased for thinking tokens
+        thinkingConfig: {
+          thinkingLevel: 'MINIMAL'  // Minimal thinking for fast intent classification
+        }
+      },
+    }, controller.signal);
 
     if (!response.ok) {
       const body = await response.text().catch(() => '');

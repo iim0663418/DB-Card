@@ -5,7 +5,7 @@
 
 import type { Env } from '../../../types';
 import type { SearchResult } from '../types';
-import { geminiEmbedContent } from '../../../utils/gemini-client';
+import { EMBEDDING_DIMENSIONS, generateEmbedding } from '../../../utils/embedding';
 
 const SCORE_THRESHOLD = 0.7;
 
@@ -24,22 +24,10 @@ export async function semanticSearch(
   }
 
   try {
-    // Generate embedding
-    const embeddingResponse = await geminiEmbedContent(env.GEMINI_API_KEY, env.GEMINI_EMBEDDING_MODEL, {
-      model: `models/${env.GEMINI_EMBEDDING_MODEL}`,
-      content: { parts: [{ text: query }] },
-      outputDimensionality: 768,
-    }, AbortSignal.timeout(2000));
+    // Generate embedding (throws on API error -> caught below; 2s budget for query latency)
+    const queryVector = await generateEmbedding(env, query, AbortSignal.timeout(2000));
 
-    if (!embeddingResponse.ok) {
-      console.error('Embedding generation failed:', embeddingResponse.status);
-      return [];
-    }
-
-    const embeddingData = await embeddingResponse.json() as { embedding?: { values?: number[] } };
-    const queryVector = embeddingData.embedding?.values;
-
-    if (!queryVector || queryVector.length !== 768) {
+    if (!queryVector || queryVector.length !== EMBEDDING_DIMENSIONS) {
       console.error('Invalid embedding dimension');
       return [];
     }

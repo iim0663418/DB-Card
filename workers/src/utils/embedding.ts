@@ -48,16 +48,20 @@ export function generateCardText(card: ReceivedCardData): string {
   return sections.join('\n');
 }
 
+/** Vector size shared by the Gemini embedding output and the Vectorize index. */
+export const EMBEDDING_DIMENSIONS = 768;
+
 /**
- * Calls the Gemini Embedding API to produce a 768-dim vector for `text`.
+ * Calls the Gemini Embedding API to produce an EMBEDDING_DIMENSIONS-dim vector for `text`.
+ * Used for both indexing and query-time embedding. Pass `signal` to bound latency.
  *
- * @throws {Error} when the API returns a non-OK status.
+ * @throws {Error} when the API returns a non-OK status (or the signal aborts).
  */
-export async function generateEmbedding(env: Env, text: string): Promise<number[]> {
+export async function generateEmbedding(env: Env, text: string, signal?: AbortSignal): Promise<number[]> {
   const response = await geminiEmbedContent(env.GEMINI_API_KEY, env.GEMINI_EMBEDDING_MODEL, {
     content: { parts: [{ text }] },
-    outputDimensionality: 768,
-  });
+    outputDimensionality: EMBEDDING_DIMENSIONS,
+  }, signal);
 
   if (!response.ok) {
     const errorBody = await response.text().catch(() => '');

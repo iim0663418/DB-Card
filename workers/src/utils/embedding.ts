@@ -1,5 +1,5 @@
 import type { Env, ReceivedCardData } from '../types';
-import { geminiEmbedContent, geminiGenerateContent } from './gemini-client';
+import { geminiEmbedContent } from './gemini-client';
 
 /**
  * Generates structured text for Vectorize embedding from a received card.
@@ -79,98 +79,4 @@ export async function generateEmbedding(env: Env, text: string, signal?: AbortSi
 
   const data = await response.json() as { embedding: { values: number[] } };
   return data.embedding.values;
-}
-
-/**
- * Extracts location from card.address using Gemini Flash.
- *
- * Returns standardized city name (e.g., "台北", "Tokyo", "Singapore")
- * or undefined if no clear location is found.
- *
- * Uses structured output (JSON mode) for reliable parsing.
- */
-export async function extractLocation(
-  env: Env,
-  card: ReceivedCardData
-): Promise<string | undefined> {
-  if (!card.address) return undefined;
-
-  try {
-    const response = await geminiGenerateContent(env.GEMINI_API_KEY, env.GEMINI_MODEL, {
-      contents: [{
-        parts: [{
-          text: `從以下地址提取城市名稱（中文或英文）：\n${card.address}\n\n若無法識別，回傳 null。`
-        }]
-      }],
-      generationConfig: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: "object",
-          properties: {
-            city: { type: ["string", "null"] }
-          },
-          required: ["city"]
-        }
-      }
-    }, AbortSignal.timeout(2000));
-
-    if (!response.ok) return undefined;
-
-    const data = await response.json() as any;
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) return undefined;
-
-    const result = JSON.parse(text) as { city: string | null };
-    return result.city || undefined;
-
-  } catch (error) {
-    console.error('[extractLocation] Failed:', error);
-    return undefined;
-  }
-}
-
-/**
- * Extracts industry from organization name using Gemini Flash.
- *
- * Returns standardized industry (e.g., "科技", "金融", "製造")
- * or undefined if unclear.
- */
-export async function extractIndustry(
-  env: Env,
-  card: ReceivedCardData
-): Promise<string | undefined> {
-  if (!card.organization) return undefined;
-
-  try {
-    const response = await geminiGenerateContent(env.GEMINI_API_KEY, env.GEMINI_MODEL, {
-      contents: [{
-        parts: [{
-          text: `判斷以下公司的產業類別（科技/金融/製造/醫療/教育/零售/服務/其他）：\n${card.organization}\n${card.company_summary || ''}`
-        }]
-      }],
-      generationConfig: {
-        responseMimeType: "application/json",
-        responseSchema: {
-          type: "object",
-          properties: {
-            industry: { type: ["string", "null"] }
-          },
-          required: ["industry"]
-        }
-      }
-    }, AbortSignal.timeout(2000));
-
-    if (!response.ok) return undefined;
-
-    const data = await response.json() as any;
-    const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!text) return undefined;
-
-    const result = JSON.parse(text) as { industry: string | null };
-    return result.industry || undefined;
-
-  } catch (error) {
-    console.error('[extractIndustry] Failed:', error);
-    return undefined;
-  }
 }

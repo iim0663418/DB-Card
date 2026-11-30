@@ -608,15 +608,6 @@ export default {
       return addMinimalSecurityHeaders(await handleTriggerCron(request, env, ctx));
     }
 
-    // GET /api/admin/test-batch-api - Test Batch API (admin only, non-production)
-    if (url.pathname === '/api/admin/test-batch-api' && request.method === 'GET') {
-      if (env.ENVIRONMENT === 'production') {
-        return new Response('Not Found', { status: 404 });
-      }
-      const { handleTestBatchAPI } = await import('./handlers/admin/test-batch-api');
-      return addMinimalSecurityHeaders(await handleTestBatchAPI(request, env));
-    }
-
     // GET /api/admin/candidates/precision - Get precision statistics
     if (url.pathname === '/api/admin/candidates/precision' && request.method === 'GET') {
       const { handleGetPrecision } = await import('./handlers/admin/candidates');

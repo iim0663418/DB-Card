@@ -26,10 +26,6 @@ export async function handleTriggerCron(request: Request, env: Env, ctx: Executi
         const { autoTagCards } = await import('../../cron/auto-tag-cards');
         await autoTagCards(env);
       }},
-      { name: 'Find Cross-User Candidates', fn: async () => {
-        const { findCrossUserCandidates } = await import('../../cron/find-candidates');
-        await findCrossUserCandidates(env);
-      }},
       { name: 'Sync Embeddings', fn: async () => {
         const { syncCardEmbeddings } = await import('../../cron/sync-card-embeddings');
         await syncCardEmbeddings(env);

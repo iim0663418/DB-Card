@@ -608,28 +608,6 @@ export default {
       return addMinimalSecurityHeaders(await handleTriggerCron(request, env, ctx));
     }
 
-    // GET /api/admin/candidates/precision - Get precision statistics
-    if (url.pathname === '/api/admin/candidates/precision' && request.method === 'GET') {
-      const { handleGetPrecision } = await import('./handlers/admin/candidates');
-      return addMinimalSecurityHeaders(await handleGetPrecision(request, env));
-    }
-
-    // GET /api/admin/candidates - List candidates
-    if (url.pathname === '/api/admin/candidates' && request.method === 'GET') {
-      const { handleListCandidates } = await import('./handlers/admin/candidates');
-      return addMinimalSecurityHeaders(await handleListCandidates(request, env));
-    }
-
-    // PUT /api/admin/candidates/:pairKey - Validate candidate
-    if (url.pathname.startsWith('/api/admin/candidates/') && request.method === 'PUT') {
-      const pairKey = url.pathname.split('/').pop();
-      if (!pairKey || pairKey === 'precision') {
-        return errorResponse('INVALID_PAIR_KEY', 'Invalid pair key', 400);
-      }
-      const { handleValidateCandidate } = await import('./handlers/admin/candidates');
-      return addMinimalSecurityHeaders(await handleValidateCandidate(request, env, pairKey));
-    }
-
     // GET /api/admin/security/stats - Security statistics
     if (url.pathname === '/api/admin/security/stats' && request.method === 'GET') {
       return addMinimalSecurityHeaders(await handleSecurityStats(request, env));
@@ -822,9 +800,6 @@ export default {
 
     const { deduplicateCards } = await import('./cron/deduplicate-cards');
     await deduplicateCards(env);
-
-    const { findCrossUserCandidates } = await import('./cron/find-candidates');
-    await findCrossUserCandidates(env);
 
     // Phase 3: Cleanup Tasks
     console.log('[Cron] Phase 3: Cleanup');

@@ -1,11 +1,10 @@
 import type { Env } from '../types';
 import { cosineSimilarity, getVectorsByIds } from '../utils/vector-similarity';
-import { geminiGenerateContent } from '../utils/gemini-client';
 import { EMBEDDING_DIMENSIONS } from '../utils/embedding';
 
 /**
  * 漏斗式名片去重（每日 02:00 UTC 執行）
- * 階段 1: Blocking → 階段 2: String Matching → 階段 3: Vectorize → 階段 4: Gemini LLM
+ * 階段 1: Blocking → 階段 2: String Matching → 階段 3: Vectorize（皆為本地計算，不呼叫 Gemini）
  */
 export async function deduplicateCards(env: Env): Promise<{ merged: number }> {
   let merged = 0;
@@ -116,20 +115,6 @@ export async function deduplicateCards(env: Env): Promise<{ merged: number }> {
             merged++;
             continue;
           }
-
-          if (vectorSimilarity.score < 0.70) continue;
-
-          // 階段 4: Gemini LLM（困難案例）
-          const llmResult = await geminiDuplicateCheck(env, cardA, cardB);
-
-          if (llmResult.isDuplicate && llmResult.confidence > 85) {
-            await mergeCards(env, cardA, cardB, {
-              score: llmResult.confidence,
-              reason: llmResult.reason
-            });
-            mergedCards.add(cardB.uuid);
-            merged++;
-          }
         }
       }
     }
@@ -207,60 +192,6 @@ async function queryVectorizeSimilarity(
     score: similarity,
     reason: `Local cosine: ${similarity.toFixed(3)}`
   };
-}
-
-/**
- * Gemini LLM 判斷重複
- */
-async function geminiDuplicateCheck(env: Env, cardA: any, cardB: any): Promise<{ isDuplicate: boolean; confidence: number; reason: string }> {
-  const prompt = `判斷以下兩張名片是否為同一人：
-
-名片 A (${new Date(cardA.created_at).toLocaleDateString()}):
-- 姓名: ${cardA.full_name}
-- 公司: ${cardA.organization}
-- Email: ${cardA.email || 'N/A'}
-- 職稱: ${cardA.title || 'N/A'}
-- 電話: ${cardA.phone || 'N/A'}
-
-名片 B (${new Date(cardB.created_at).toLocaleDateString()}):
-- 姓名: ${cardB.full_name}
-- 公司: ${cardB.organization}
-- Email: ${cardB.email || 'N/A'}
-- 職稱: ${cardB.title || 'N/A'}
-- 電話: ${cardB.phone || 'N/A'}
-
-判斷標準：
-1. Email 相同 → 100% 同一人
-2. 姓名 + 公司別名相同 → 95% 同一人
-3. 電話相同 → 90% 同一人
-4. 姓名相同 + Email domain 相同 → 85% 同一人`;
-
-  const schema = {
-    type: "object" as const,
-    properties: {
-      isDuplicate: { type: "boolean" as const },
-      confidence: { type: "number" as const, minimum: 0, maximum: 100 },
-      reason: { type: "string" as const }
-    },
-    required: ["isDuplicate", "confidence", "reason"]
-  };
-
-  try {
-    const response = await geminiGenerateContent(env.GEMINI_API_KEY, env.GEMINI_MODEL, {
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        responseMimeType: "application/json",
-        responseSchema: schema
-      }
-    });
-
-    const data = await response.json() as any;
-    const text = data.candidates[0].content.parts[0].text;
-    return JSON.parse(text);
-  } catch (error) {
-    console.error('[Gemini] Duplicate check failed:', error);
-    return { isDuplicate: false, confidence: 0, reason: 'LLM error' };
-  }
 }
 
 /**

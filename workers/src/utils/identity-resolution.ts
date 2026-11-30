@@ -75,11 +75,11 @@ export async function resolveIdentity(
     }
   }
   
-  // 3. String similarity + FileSearchStore context
+  // 3. String similarity + Vectorize/LLM context
   const stringSim = calculateStringSimilarity(cardA, cardB);
   
   if (stringSim.score >= 50 && stringSim.score <= 90) {
-    // Gray zone: use FileSearchStore enhancement
+    // Gray zone: use Vectorize/LLM enhancement
     const personResult = await checkPersonIdentity(env, cardA, cardB);
     const companyResult = await checkCompanyRelationship(
       env,

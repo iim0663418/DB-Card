@@ -24,7 +24,6 @@ export interface Env {
   GEMINI_MODEL: string;  // gemini-3.8-flash
   GEMINI_LITE_MODEL: string;  // gemini-3.5-flash-lite (lightweight tasks)
   GEMINI_EMBEDDING_MODEL: string;  // gemini-embedding-001
-  FILE_SEARCH_STORE_NAME?: string;
   ctx?: ExecutionContext;  // For waitUntil in background work
   // Agent Search feature flags (Phase 2)
   AGENT_SHADOW_MODE?: string;   // 'true' to enable shadow mode (log only, no routing)

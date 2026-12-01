@@ -47,6 +47,39 @@ interface UnifiedExtractResult {
 }
 
 
+const PERSONAL_SUMMARY_STATUSES = ['enriched', 'card_only', 'insufficient', 'ambiguous'] as const;
+
+/**
+ * Normalize the model's JSON into the stable response contract the client validates.
+ * The response schema only *requires* full_name / organization / personal_summary_status, so the
+ * model may omit any other key or return organization_alias as null; the client must never see
+ * a missing or mistyped field. Unknown keys from the model are dropped.
+ */
+export function normalizeUnifiedResult(raw: Record<string, unknown>): Omit<UnifiedExtractResult, 'sources'> {
+  const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+  const status = PERSONAL_SUMMARY_STATUSES.find(s => s === raw.personal_summary_status);
+  return {
+    name_prefix: str(raw.name_prefix),
+    full_name: typeof raw.full_name === 'string' ? raw.full_name : '',
+    name_suffix: str(raw.name_suffix),
+    organization: typeof raw.organization === 'string' ? raw.organization : '',
+    organization_en: str(raw.organization_en),
+    department: str(raw.department),
+    title: str(raw.title),
+    phone: str(raw.phone),
+    email: str(raw.email),
+    website: str(raw.website),
+    address: str(raw.address),
+    organization_alias: Array.isArray(raw.organization_alias)
+      ? raw.organization_alias.filter((a): a is string => typeof a === 'string')
+      : [],
+    organization_full: str(raw.organization_full),
+    company_summary: str(raw.company_summary),
+    personal_summary: str(raw.personal_summary),
+    ...(status ? { personal_summary_status: status } : {}),
+  };
+}
+
 /**
  * Unified OCR + Enrich with Gemini Vision + Google Search
  */
@@ -290,7 +323,7 @@ Fallback (set personal_summary_status accordingly):
       searchQueryCount: Array.isArray(metadata?.webSearchQueries) ? metadata.webSearchQueries.length : 'unknown',
       outputTokens: data.usageMetadata?.candidatesTokenCount ?? 'unknown'
     }));
-    return { ...result, sources } as UnifiedExtractResult;
+    return { ...normalizeUnifiedResult(result as unknown as Record<string, unknown>), sources };
   } catch (error) {
     // DET-M06 (GDPR): log only the error type; SyntaxError messages can echo OCR text.
     console.error('[UnifiedExtract] JSON parse failed:', error instanceof Error ? error.name : 'unknown');

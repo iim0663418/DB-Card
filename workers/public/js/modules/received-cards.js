@@ -469,21 +469,25 @@ const CardUploadStateMachine = {
 
   // Schema validator for extract result
   validateExtractResult(data) {
+    // Only full_name / organization are guaranteed by the server schema. Every other field may be
+    // missing (undefined) or null; safeExtractData() fills defaults, so don't reject those here.
+    const optStr = v => v == null || typeof v === 'string';
+    const optArr = v => v == null || Array.isArray(v);
     const schema = {
       full_name: v => typeof v === 'string',
       organization: v => typeof v === 'string',
-      organization_en: v => typeof v === 'string' || v === null,
-      organization_alias: v => Array.isArray(v),
-      organization_full: v => typeof v === 'string' || v === null,
-      department: v => typeof v === 'string' || v === null,
-      title: v => typeof v === 'string' || v === null,
-      phone: v => typeof v === 'string' || v === null,
-      email: v => typeof v === 'string' || v === null,
-      website: v => typeof v === 'string' || v === null,
-      address: v => typeof v === 'string' || v === null,
-      company_summary: v => typeof v === 'string' || v === null,
-      personal_summary: v => typeof v === 'string' || v === null,
-      sources: v => Array.isArray(v)
+      organization_en: optStr,
+      organization_alias: optArr,
+      organization_full: optStr,
+      department: optStr,
+      title: optStr,
+      phone: optStr,
+      email: optStr,
+      website: optStr,
+      address: optStr,
+      company_summary: optStr,
+      personal_summary: optStr,
+      sources: optArr
     };
 
     const errors = [];

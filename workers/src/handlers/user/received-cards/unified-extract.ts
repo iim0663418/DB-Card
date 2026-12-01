@@ -397,7 +397,7 @@ export async function handleUnifiedExtract(
     // 7. Perform unified extract (OCR + Enrich). Retries only transient upstream errors
     //    and never past the total deadline (see ocr-helpers.retryWithBackoff).
     const result = await retryWithBackoff(
-      () => performUnifiedExtract(imageBase64, mimeType, env.GEMINI_API_KEY, env.GEMINI_MODEL),
+      () => performUnifiedExtract(imageBase64, mimeType, env.GEMINI_API_KEY, env.GEMINI_LITE_MODEL),
       MAX_ATTEMPTS,
       { deadline, callBudgetMs: GEMINI_CALL_TIMEOUT_MS }
     );

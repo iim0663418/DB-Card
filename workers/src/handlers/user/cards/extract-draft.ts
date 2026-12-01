@@ -190,7 +190,7 @@ export async function handleExtractDraft(request: Request, env: Env): Promise<Re
 
     // 6. Call Gemini (no google_search)
     const fields = await retryWithBackoff(
-      () => performSelfCardExtract(imageBase64, mimeType, env.GEMINI_API_KEY, env.GEMINI_MODEL),
+      () => performSelfCardExtract(imageBase64, mimeType, env.GEMINI_API_KEY, env.GEMINI_LITE_MODEL),
       MAX_ATTEMPTS
     );
 

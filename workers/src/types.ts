@@ -22,7 +22,7 @@ export interface Env {
   JWT_SECRET: string;
   GEMINI_API_KEY: string;
   GEMINI_MODEL: string;  // gemini-3.8-flash
-  GEMINI_LITE_MODEL: string;  // gemini-3.5-flash-lite (text-only tasks: intent analysis, auto-tagging)
+  GEMINI_LITE_MODEL: string;  // gemini-3.5-flash-lite (all generation: card extraction, enrichment, intent analysis, auto-tagging)
   GEMINI_EMBEDDING_MODEL: string;  // gemini-embedding-001
   ctx?: ExecutionContext;  // For waitUntil in background work
   // Agent Search feature flags (Phase 2)

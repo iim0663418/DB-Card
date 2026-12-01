@@ -194,7 +194,7 @@ export async function handleEnrich(request: Request, env: Env): Promise<Response
         body.full_name,
         body.title,
         env.GEMINI_API_KEY,
-        env.GEMINI_MODEL
+        env.GEMINI_LITE_MODEL
       );
     } catch (error) {
       // FAILED_PRECONDITION (412) 為帳號/計費/區域層前置條件，屬持續性問題。

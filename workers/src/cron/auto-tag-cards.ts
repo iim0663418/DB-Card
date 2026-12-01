@@ -42,7 +42,7 @@ Guidelines:
 - Return array with card_index (1-based)`;
 
   try {
-    const response = await geminiGenerateContent(env.GEMINI_API_KEY, env.GEMINI_MODEL, {
+    const response = await geminiGenerateContent(env.GEMINI_API_KEY, env.GEMINI_LITE_MODEL, {
       contents: [{ parts: [{ text: prompt }] }],
       generationConfig: {
         responseMimeType: 'application/json',

@@ -197,7 +197,7 @@ export async function analyzeIntent(
 
   // Call Gemini
   try {
-    const result = await callGemini(normalized, env.GEMINI_MODEL, env.GEMINI_API_KEY);
+    const result = await callGemini(normalized, env.GEMINI_LITE_MODEL, env.GEMINI_API_KEY);
     const latency_ms = Date.now() - start;
     console.log(`[IntentAnalyzer] gemini intent=${result.intent} confidence=${result.confidence} latency=${latency_ms}ms`);
 

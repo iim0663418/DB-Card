@@ -1,22 +1,14 @@
-// Display APP_VERSION
 import { APP_VERSION } from './config.js';
 import { initParticles } from './modules/particles.js';
+
 function initPageVersion() {
-    const appVersionEl = document.getElementById('app-version');
-    const footerVersionEl = document.getElementById('footer-version');
-    if (appVersionEl) appVersionEl.textContent = `v${APP_VERSION}`;
-    if (footerVersionEl) footerVersionEl.textContent = `DB-Card v${APP_VERSION} | Apache License 2.0`;
-    window.APP_VERSION = APP_VERSION;
+  const app = document.getElementById('app-version');
+  const footer = document.getElementById('footer-version');
+  if (app) app.textContent = `v${APP_VERSION}`;
+  if (footer) footer.textContent = `DB-Card v${APP_VERSION} | Apache License 2.0`;
+  window.APP_VERSION = APP_VERSION;
 }
-
-if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initPageVersion);
-} else {
-    initPageVersion();
-}
-
-        // i18n 翻譯
-        const i18nTexts = {
+const i18nTexts = {
             // System Status
             'system-status': {
                 'zh': '系統運行中',
@@ -28,8 +20,8 @@ if (document.readyState === 'loading') {
                 'en': 'Digital Business Card System'
             },
             'hero-subtitle': {
-                'zh': '安全預設 | 隱私優先 | 輕量化設計',
-                'en': 'Secure by Default | Privacy First | Lightweight Design'
+                'zh': '安全預設 NFC 數位名片系統',
+                'en': 'Secure-by-default NFC digital business card system'
             },
             'loading': {
                 'zh': '載入中...',
@@ -95,8 +87,8 @@ if (document.readyState === 'loading') {
             },
             // Use Cases
             'use-cases-title': {
-                'zh': '適用場景',
-                'en': 'Use Cases'
+                'zh': '功能一覽',
+                'en': 'What It Does'
             },
             // How to Use
             'how-to-use-title': {
@@ -108,24 +100,24 @@ if (document.readyState === 'loading') {
                 'en': 'Step 1'
             },
             'step-1-title': {
-                'zh': '碰觸 NFC 卡片',
-                'en': 'Tap NFC Card'
+                'zh': '碰觸 NFC 或掃描 QR Code',
+                'en': 'Tap NFC or scan a QR code'
             },
             'step-1-desc': {
-                'zh': '手機靠近卡片，自動開啟數位名片',
-                'en': 'Bring phone near card, automatically opens digital business card'
+                'zh': '手機靠近卡片或掃描 QR Code，自動開啟數位名片',
+                'en': 'Tap the card or scan a QR code to open the digital card'
             },
             'step-2-label': {
                 'zh': '步驟 2',
                 'en': 'Step 2'
             },
             'step-2-title': {
-                'zh': '掃描 QR Code',
-                'en': 'Scan QR Code'
+                'zh': '確認名片資訊',
+                'en': 'Review card details'
             },
             'step-2-desc': {
-                'zh': '快速分享聯絡資訊，無需實體接觸',
-                'en': 'Quickly share contact info without physical contact'
+                'zh': '檢視姓名、職稱與聯絡方式',
+                'en': 'Review name, title, and contact details'
             },
             'step-3-label': {
                 'zh': '步驟 3',
@@ -160,6 +152,30 @@ if (document.readyState === 'loading') {
                 'zh': 'IP 地址自動匿名化（審計日誌）',
                 'en': 'IP addresses automatically anonymized (audit logs)'
             },
+            'feature-privacy-4': {
+                'zh': 'GDPR 合規（100% 符合 Article 7, 12, 13, 15, 20, 30）',
+                'en': 'GDPR compliant (Articles 7, 12, 13, 15, 20, and 30)'
+            },
+            'feature-consent-title': {
+                'zh': '個資同意管理',
+                'en': 'Personal Data Consent Management'
+            },
+            'feature-consent-1': {
+                'zh': '分層揭露（摘要 + 完整條款）',
+                'en': 'Layered disclosure (summary and full terms)'
+            },
+            'feature-consent-2': {
+                'zh': '可撤回同意（30 天緩衝期）',
+                'en': 'Withdrawable consent (30-day grace period)'
+            },
+            'feature-consent-3': {
+                'zh': '資料可攜權（JSON 格式匯出）',
+                'en': 'Data portability (JSON export)'
+            },
+            'feature-consent-4': {
+                'zh': '完整審計追蹤（同意歷史記錄）',
+                'en': 'Full audit trail (consent history)'
+            },
             'feature-received-cards-title': {
                 'zh': '收到的名片管理',
                 'en': 'Received Cards Management'
@@ -175,6 +191,66 @@ if (document.readyState === 'loading') {
             'feature-received-cards-3': {
                 'zh': '冪等上傳機制，防止重複提交',
                 'en': 'Idempotent upload, prevent duplicates'
+            },
+            'feature-received-cards-4': {
+                'zh': 'MCP 介面：AI Agent 可透過標準協議存取',
+                'en': 'MCP interface: AI agents can connect through a standard protocol'
+            },
+            'feature-mcp-title': {
+                'zh': 'MCP AI Agent 介面',
+                'en': 'MCP AI Agent Interface'
+            },
+            'feature-mcp-1': {
+                'zh': 'Model Context Protocol 2026-07-28 Stateless',
+                'en': 'Model Context Protocol 2026-07-28 Stateless'
+            },
+            'feature-mcp-2': {
+                'zh': 'OAuth 2.1 + PKCE 認證，委託 Google OIDC',
+                'en': 'OAuth 2.1 + PKCE authentication with Google OIDC'
+            },
+            'feature-mcp-3': {
+                'zh': '7 個 Tools：查詢、搜尋、建立、更新、刪除、匯出',
+                'en': '7 tools: query, search, create, update, delete, and export'
+            },
+            'feature-mcp-4': {
+                'zh': '結構化搜尋，不依賴伺服端 LLM',
+                'en': 'Structured search without a server-side LLM'
+            },
+            'mcp-setup-title': {
+                'zh': 'MCP AI Agent 設定',
+                'en': 'Set Up an MCP AI Agent'
+            },
+            'mcp-setup-intro': {
+                'zh': '將 DB-Card 連接到支援 MCP 的 AI 助手，讓 AI 直接查詢、管理你收到的名片。',
+                'en': 'Connect DB-Card to an MCP-compatible AI assistant to query and manage received cards.'
+            },
+            'mcp-claude-step1': {
+                'zh': 'Settings → Connectors → Add custom connector',
+                'en': 'Settings → Connectors → Add custom connector'
+            },
+            'mcp-claude-step2': {
+                'zh': '貼上 Server URL：',
+                'en': 'Paste the server URL:'
+            },
+            'mcp-claude-step3': {
+                'zh': '首次使用時會開啟 Google 登入授權',
+                'en': 'Sign in with Google when prompted on first use'
+            },
+            'mcp-claude-step4': {
+                'zh': '完成！可以直接對 Claude 說「列出我收到的名片」',
+                'en': 'Done! Ask Claude, “List my received cards.”'
+            },
+            'mcp-json-title': {
+                'zh': 'JSON 設定檔（進階）',
+                'en': 'JSON Configuration (Advanced)'
+            },
+            'mcp-json-desc': {
+                'zh': '或直接編輯 Claude Desktop 設定檔：',
+                'en': 'Or edit the Claude Desktop configuration file:'
+            },
+            'mcp-setup-note': {
+                'zh': '首次連線時，MCP client 會自動完成 OAuth 2.1 認證流程（Client ID Metadata Documents 或 Dynamic Client Registration + PKCE）。支援 MCP 2026-07-28 Stateless Protocol，向後相容舊版 client。僅限已授權的 Google 帳號可存取。',
+                'en': 'On first connection, the MCP client completes OAuth 2.1 authentication (Client ID Metadata Documents or Dynamic Client Registration + PKCE). Supports the MCP 2026-07-28 Stateless Protocol and remains backward-compatible with older clients. Access is limited to authorized Google accounts.'
             },
             'feature-encryption-title': {
                 'zh': '信封加密技術',
@@ -229,16 +305,16 @@ if (document.readyState === 'loading') {
                 'en': 'Modern Design Experience'
             },
             'feature-design-1': {
-                'zh': 'Glassmorphism 玻璃質感設計',
-                'en': 'Glassmorphism design aesthetic'
+                'zh': '清楚易讀的介面與實線分隔',
+                'en': 'Clear typography and solid dividers'
             },
             'feature-design-2': {
-                'zh': 'Three.js 動態粒子背景',
-                'en': 'Three.js dynamic particle background'
+                'zh': '適用手機與桌面裝置的響應式版面',
+                'en': 'Responsive layout for mobile and desktop'
             },
             'feature-design-3': {
-                'zh': '響應式設計，手機桌面完美適配',
-                'en': 'Responsive design, perfect for mobile and desktop'
+                'zh': '以清楚的資訊層級呈現功能',
+                'en': 'Clear information hierarchy'
             },
             'feature-revoke-title': {
                 'zh': '可隨時撤銷存取',
@@ -262,8 +338,8 @@ if (document.readyState === 'loading') {
                 'en': 'Security Scan Results'
             },
             'security-scan-intro': {
-                'zh': '已通過三項安全掃描工具驗證（2026-02-01）',
-                'en': 'Verified by three security scanning tools (2026-02-01)'
+                'zh': '已通過四項安全驗證（2026-05-24）',
+                'en': 'Verified by four security checks (2026-05-24)'
             },
             'security-zap-desc': {
                 'zh': 'Web 應用程式安全掃描',
@@ -278,63 +354,50 @@ if (document.readyState === 'loading') {
                 'en': 'Multi-language dependency security scanning'
             },
             'security-improvements': {
-                'zh': '最新安全改進 (2026-02-01)',
-                'en': 'Latest Security Improvements (2026-02-01)'
+                'zh': '最新安全改進 (2026-05-23)',
+                'en': 'Latest security improvements (2026-05-23)'
             },
             'csp-directives': {
-                'zh': '完整 CSP 指令',
-                'en': 'Complete CSP Directives'
+                'zh': 'Nonce-based CSP',
+                'en': 'Nonce-based CSP'
             },
             'sri-protection': {
-                'zh': 'SRI 完整性保護',
-                'en': 'SRI Integrity Protection'
+                'zh': 'Detector-Validator 審計通過',
+                'en': 'Detector-Validator audit passed'
             },
             'scan-reports': {
                 'zh': '掃描報告',
                 'en': 'Scan Reports'
-            }
-        };
-
-        // 自動偵測瀏覽器語言
-        function detectLanguage() {
-            const browserLang = navigator.language || navigator.userLanguage;
-            return browserLang.startsWith('zh') ? 'zh' : 'en';
-        }
-
-        let currentLanguage = detectLanguage();
-
-        function updateLanguage(lang) {
-            currentLanguage = lang;
-            document.querySelectorAll('[data-i18n]').forEach(el => {
-                const key = el.getAttribute('data-i18n');
-                if (i18nTexts[key] && i18nTexts[key][lang]) {
-                    el.textContent = i18nTexts[key][lang];
-                }
-            });
-        }
-
-        // 初始化
-        function initPageUI() {
-            if (window.initIcons) window.initIcons();
-            initParticles();
-            
-            // 初始化語言
-            const langToggle = document.getElementById('lang-toggle');
-            if (langToggle) {
-                langToggle.textContent = currentLanguage === 'zh' ? 'EN' : '中';
-                updateLanguage(currentLanguage);
-                
-                // 語言切換
-                langToggle.addEventListener('click', () => {
-                    const newLang = currentLanguage === 'zh' ? 'en' : 'zh';
-                    updateLanguage(newLang);
-                    langToggle.textContent = newLang === 'zh' ? 'EN' : '中';
-                });
-            }
-        }
-
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', initPageUI);
-        } else {
-            initPageUI();
-        }
+            },
+            'roles-title': {'zh':'選擇你的工作區','en':'Choose your workspace'},
+    'system-status-checking': {'zh':'檢查連線…','en':'Checking connection…'},
+    'system-status-unknown': {'zh':'狀態暫時無法確認','en':'Status unavailable'},
+}
+function detectLanguage() {
+  return (navigator.language || navigator.userLanguage || 'zh-TW').toLowerCase().startsWith('zh') ? 'zh' : 'en';
+}
+let currentLanguage = 'zh';
+function updateLanguage(lang) {
+  currentLanguage = lang;
+  document.documentElement.lang = lang === 'zh' ? 'zh-TW' : 'en';
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    if (el.children.length) return;
+    const value = i18nTexts[el.dataset.i18n]?.[lang];
+    if (value !== undefined) el.textContent = value;
+  });
+  const toggle = document.getElementById('lang-toggle');
+  if (toggle) {
+    toggle.textContent = lang === 'zh' ? 'EN' : '中';
+    toggle.setAttribute('aria-label', lang === 'zh' ? 'Switch language to English' : '切換語言為中文');
+  }
+}
+function initPageUI() {
+  if (window.initIcons) window.initIcons();
+  if (document.documentElement.dataset.page !== 'index') initParticles();
+  const toggle = document.getElementById('lang-toggle');
+  if (toggle) toggle.addEventListener('click', () => updateLanguage(currentLanguage === 'zh' ? 'en' : 'zh'));
+  updateLanguage(detectLanguage());
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => { initPageVersion(); initPageUI(); });
+} else { initPageVersion(); initPageUI(); }

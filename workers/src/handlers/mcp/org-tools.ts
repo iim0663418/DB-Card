@@ -12,6 +12,7 @@ const SUMMARY_MAX = 5000;
 
 /** Check if a string is ASCII-only (all English / numbers / symbols) */
 function isAsciiOnly(text: string): boolean {
+  // eslint-disable-next-line no-control-regex -- intentional ASCII range check
   return /^[\x00-\x7F]*$/.test(text);
 }
 

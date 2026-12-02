@@ -1,6 +1,5 @@
 // SelfCardOCR Module — ES module conversion
 // Converted from /js/self-card-ocr.js
-/* global DOMPurify */
 
 import {
     i18n, currentLang, applyTranslations, apiCall, getHeadersWithCSRF,
@@ -8,6 +7,9 @@ import {
     state, stateManager, errorHandler, API_BASE,
     ADDRESS_PRESETS, CARD_TYPES, SocialParser, getCardTypeLabel
 } from './core.js';
+import {
+    isHEIC, compressImageWithCancellation, fileToBase64, generateIdempotencyKey
+} from './received-cards.js';
 
 // Mutable state
 let currentModalUuid = null;

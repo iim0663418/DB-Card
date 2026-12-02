@@ -1,6 +1,5 @@
 // DB-Card Particles Module (Three.js)
 // Extracted from user-portal-init.js — self-contained particle network animation
-/* global THREE */
 
 let scene, camera, renderer, mesh, grid;
 let animationId = null;

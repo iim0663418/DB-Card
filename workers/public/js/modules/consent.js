@@ -8,8 +8,6 @@ import {
 } from './core.js';
 import { handleLogout } from './auth-flow.js';
 
-/* global DOMPurify */
-
 export async function checkConsentStatus() {
     const { consentOk } = await validateSessionAndConsent();
     return consentOk;

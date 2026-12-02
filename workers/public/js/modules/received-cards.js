@@ -2927,5 +2927,8 @@ function backToSelection() {
   ReceivedCards.hide();
 }
 
-export { ReceivedCards, CardUploadStateMachine, showReceivedCards, backToSelection };
+export {
+  ReceivedCards, CardUploadStateMachine, showReceivedCards, backToSelection,
+  isHEIC, compressImageWithCancellation, fileToBase64, generateIdempotencyKey
+};
 

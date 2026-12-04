@@ -769,6 +769,7 @@ const ReceivedCards = {
   isLoadingMore: false, // prevent double-click
   _tagFiltersBound: false, // guard: accordion/clear handlers bound once
   sharedUuids: new Set(), // cached shared UUIDs, fetched once on initial load
+  canShare: true, // false only when the server says this account has no share scope (hides the share toggle)
 
   init() {
     this.searchOrchestrator = new SearchOrchestrator({ threshold: 3 });
@@ -1541,6 +1542,18 @@ const ReceivedCards = {
         // 繼續執行，不影響主要功能
       }
 
+      // 查詢是否有分享範圍；沒有就隱藏分享開關。查詢失敗時維持顯示（伺服端仍會強制檢查）
+      try {
+        const scopeResponse = await fetch(`${API_BASE}/api/user/share-scope`, { credentials: 'include' });
+        if (scopeResponse.ok) {
+          const scopeBody = await scopeResponse.json();
+          const canShare = scopeBody?.data?.can_share;
+          if (typeof canShare === 'boolean') this.canShare = canShare;
+        }
+      } catch (error) {
+        console.warn('Failed to load share scope:', error);
+      }
+
       // 標記 is_shared
       cards.forEach(card => {
         card.is_shared = this.sharedUuids.has(card.uuid);
@@ -1943,7 +1956,7 @@ const ReceivedCards = {
           ${tagHTML}${extraHTML}
         </div>
         ` : ''}
-        <div class="pt-4 mt-4 border-t border-white/30 flex items-center justify-between gap-3">
+        ${card.source === 'own' && !this.canShare ? '' : `<div class="pt-4 mt-4 border-t border-white/30 flex items-center justify-between gap-3">
           ${card.source === 'own' ? `
           <label class="inline-flex items-center cursor-pointer share-control">
             <input type="checkbox"
@@ -1960,7 +1973,7 @@ const ReceivedCards = {
             分享者: ${this.escapeHTML(card.shared_by || '')}
           </span>
           `}
-        </div>
+        </div>`}
         <div class="grid grid-cols-${card.source === 'own' ? '3' : '2'} gap-2">
           <button onclick="ReceivedCards.viewCard('${card.uuid}')" class="card-action-btn py-3 px-4 rounded-xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2" style="background: var(--moda-accent); color: white;">
             <i data-lucide="info" class="w-4 h-4"></i>
@@ -2104,8 +2117,9 @@ const ReceivedCards = {
     });
 
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || 'Failed to share card');
+      const error = await response.json().catch(() => ({}));
+      // Server shape is { error: { code, message } }; a nested object must not become "[object Object]"
+      throw new Error(error?.error?.message || (typeof error?.error === 'string' ? error.error : '') || 'Failed to share card');
     }
 
     if (typeof showToast === 'function') {
@@ -2125,8 +2139,9 @@ const ReceivedCards = {
     });
 
     if (!response.ok) {
-      const error = await response.json();
-      throw new Error(error.error || 'Failed to unshare card');
+      const error = await response.json().catch(() => ({}));
+      // Server shape is { error: { code, message } }; a nested object must not become "[object Object]"
+      throw new Error(error?.error?.message || (typeof error?.error === 'string' ? error.error : '') || 'Failed to unshare card');
     }
 
     if (typeof showToast === 'function') {

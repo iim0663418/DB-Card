@@ -30,6 +30,7 @@ import { handleGetVCard } from './handlers/user/received-cards/vcard';
 import { handleShareCard } from './handlers/user/received-cards/share';
 import { handleUnshareCard } from './handlers/user/received-cards/unshare';
 import { handleListSharedCards } from './handlers/user/received-cards/list-shared';
+import { handleGetShareScope } from './handlers/user/share-scope';
 import { handleTriggerCron } from './handlers/admin/trigger-cron';
 import { handleGetOAuthUserInfo } from './handlers/user/oauth-user-info';
 import { handleConsentCheck, handleConsentAccept, handleConsentWithdraw, handleConsentRestore, handleConsentHistory, handleDataExport, handlePrivacyPolicyCurrent } from './handlers/consent';
@@ -396,6 +397,11 @@ export default {
     // DELETE /api/user/received-cards/:uuid/share - Unshare card from recipient
     if (url.pathname.match(/^\/api\/user\/received-cards\/[^/]+\/share$/) && request.method === 'DELETE') {
       return addMinimalSecurityHeaders(await handleUnshareCard(request, env));
+    }
+
+    // GET /api/user/share-scope - Can the caller share cards? (drives the share toggle in the UI)
+    if (url.pathname === '/api/user/share-scope' && request.method === 'GET') {
+      return addMinimalSecurityHeaders(await handleGetShareScope(request, env));
     }
 
     // GET /api/user/shared-cards - List cards shared with me

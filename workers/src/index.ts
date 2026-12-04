@@ -782,37 +782,63 @@ export default {
 
   async scheduled(_event: ScheduledEvent, env: Env, _ctx: ExecutionContext): Promise<void> {
     // Single Cron: 02:00 台灣時間 - All Tasks
-    
+    // 每個任務各自隔離：單一任務失敗只記錄，不中斷後續任務（尤其是清理任務）
+    const runTask = async (name: string, fn: () => Promise<unknown>): Promise<void> => {
+      try {
+        await fn();
+      } catch (error) {
+        console.error(`[Cron] Task failed: ${name}`, error instanceof Error ? error.message : String(error));
+      }
+    };
+
     // Phase 1: Auto-tag Cards (Simple Version - Unified Path)
     console.log('[Cron] Phase 1: Auto-tag Cards');
-    const { autoTagCards } = await import('./cron/auto-tag-cards');
-    await autoTagCards(env);
+    await runTask('auto-tag-cards', async () => {
+      const { autoTagCards } = await import('./cron/auto-tag-cards');
+      await autoTagCards(env);
+    });
 
     // Phase 2: Vectorize & Other Sync Tasks
     console.log('[Cron] Phase 2: Vectorize & Sync');
-    const { syncCardEmbeddings } = await import('./cron/sync-card-embeddings');
-    await syncCardEmbeddings(env);
-
-    const { deduplicateCards } = await import('./cron/deduplicate-cards');
-    await deduplicateCards(env);
+    await runTask('sync-card-embeddings', async () => {
+      const { syncCardEmbeddings } = await import('./cron/sync-card-embeddings');
+      await syncCardEmbeddings(env);
+    });
+    await runTask('deduplicate-cards', async () => {
+      const { deduplicateCards } = await import('./cron/deduplicate-cards');
+      await deduplicateCards(env);
+    });
 
     // Phase 3: Cleanup Tasks
     console.log('[Cron] Phase 3: Cleanup');
-    const { handleScheduledCleanup } = await import('./scheduled-cleanup');
-    const { handleScheduledLogRotation } = await import('./scheduled-log-rotation');
-    const { handleScheduledKVCleanup } = await import('./scheduled-kv-cleanup');
-    const { cleanupSoftDeletedAssets } = await import('./handlers/scheduled/asset-cleanup');
-    const { cleanupTempUploads } = await import('./cron/cleanup-temp-uploads');
-    const { cleanupReceivedCards } = await import('./cron/cleanup-received-cards');
-    const { cleanupClickEvents } = await import('./cron/cleanup-click-events');
-
-    await handleScheduledCleanup(env);
-    await handleScheduledLogRotation(env);
-    await handleScheduledKVCleanup(env);
-    await cleanupSoftDeletedAssets(env);
-    await cleanupTempUploads(env);
-    await cleanupReceivedCards(env);
-    await cleanupClickEvents(env);
+    await runTask('scheduled-cleanup', async () => {
+      const { handleScheduledCleanup } = await import('./scheduled-cleanup');
+      await handleScheduledCleanup(env);
+    });
+    await runTask('log-rotation', async () => {
+      const { handleScheduledLogRotation } = await import('./scheduled-log-rotation');
+      await handleScheduledLogRotation(env);
+    });
+    await runTask('kv-cleanup', async () => {
+      const { handleScheduledKVCleanup } = await import('./scheduled-kv-cleanup');
+      await handleScheduledKVCleanup(env);
+    });
+    await runTask('asset-cleanup', async () => {
+      const { cleanupSoftDeletedAssets } = await import('./handlers/scheduled/asset-cleanup');
+      await cleanupSoftDeletedAssets(env);
+    });
+    await runTask('temp-uploads-cleanup', async () => {
+      const { cleanupTempUploads } = await import('./cron/cleanup-temp-uploads');
+      await cleanupTempUploads(env);
+    });
+    await runTask('received-cards-cleanup', async () => {
+      const { cleanupReceivedCards } = await import('./cron/cleanup-received-cards');
+      await cleanupReceivedCards(env);
+    });
+    await runTask('click-events-cleanup', async () => {
+      const { cleanupClickEvents } = await import('./cron/cleanup-click-events');
+      await cleanupClickEvents(env);
+    });
   }
 };
 

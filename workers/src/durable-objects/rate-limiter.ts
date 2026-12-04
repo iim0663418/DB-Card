@@ -82,6 +82,27 @@ export class RateLimiterDO extends DurableObject {
   }
 
   /**
+   * Check whether the limit is already reached WITHOUT recording a request (RPC method).
+   * Used to count only failures: peek before the work, checkAndIncrement after a failure.
+   */
+  async peekRateLimit(
+    dimension: string,
+    identifier: string,
+    windowMs: number,
+    limit: number
+  ): Promise<{ allowed: boolean; retryAfter?: number }> {
+    const key = `${dimension}:${identifier}`;
+    const now = Date.now();
+    const state = await this.ctx.storage.get<RateLimitState>(key);
+    const validRequests = (state?.requests || []).filter(t => t > now - windowMs);
+
+    if (validRequests.length >= limit) {
+      return { allowed: false, retryAfter: Math.ceil((validRequests[0] + windowMs - now) / 1000) };
+    }
+    return { allowed: true };
+  }
+
+  /**
    * Get idempotency cached response (RPC method)
    */
   async getIdempotency(key: string): Promise<string | null> {

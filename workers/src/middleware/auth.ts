@@ -2,6 +2,7 @@
 // Provides timing-safe token verification for admin endpoints
 
 import type { Env } from '../types';
+import { getClientIP } from '../utils/ip';
 
 /**
  * Verify SETUP_TOKEN from Cookie (preferred) or Authorization header (fallback)
@@ -66,15 +67,55 @@ export async function verifySetupToken(request: Request, env: Env): Promise<stri
     const parts = authHeader.split(' ');
     if (parts.length === 2 && parts[0] === 'Bearer') {
       const providedToken = parts[1];
+      const ip = getClientIP(request);
+
+      // Brute-force protection: an IP that already failed too often is refused before any comparison
+      if (await isBearerBlocked(env, ip)) {
+        console.warn('[Auth] Bearer SETUP_TOKEN attempts blocked (too many failures)');
+        return null;
+      }
+
       const isValid = timingSafeEqual(providedToken, expectedToken);
       if (isValid) {
         if (await isRawTokenDisabled(env)) return null;
         return '__setup_token__';
       }
+
+      await recordBearerFailure(env, ip);
     }
   }
 
   return null;
+}
+
+// Failed Bearer SETUP_TOKEN attempts per IP (same budget as the admin login: 5 per 15 minutes).
+// Counted in a Durable Object so concurrent guesses cannot race past the limit.
+const BEARER_FAIL_DIMENSION = 'admin_bearer_fail';
+const BEARER_FAIL_WINDOW_MS = 15 * 60 * 1000;
+const BEARER_FAIL_LIMIT = 5;
+
+/**
+ * The limiter fails open: if the Durable Object is unreachable the token is still compared
+ * (availability over lockout); the comparison itself stays constant-time.
+ */
+async function isBearerBlocked(env: Env, ip: string): Promise<boolean> {
+  try {
+    const stub = env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(`${BEARER_FAIL_DIMENSION}:${ip}`));
+    const result = await (stub as any).peekRateLimit(BEARER_FAIL_DIMENSION, ip, BEARER_FAIL_WINDOW_MS, BEARER_FAIL_LIMIT);
+    return !result.allowed;
+  } catch (error) {
+    console.error('[Auth] Bearer rate limit check failed (fail-open):', error);
+    return false;
+  }
+}
+
+async function recordBearerFailure(env: Env, ip: string): Promise<void> {
+  try {
+    const stub = env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(`${BEARER_FAIL_DIMENSION}:${ip}`));
+    await (stub as any).checkAndIncrement(BEARER_FAIL_DIMENSION, ip, BEARER_FAIL_WINDOW_MS, BEARER_FAIL_LIMIT);
+  } catch (error) {
+    console.error('[Auth] Bearer failure could not be recorded:', error);
+  }
 }
 
 /**

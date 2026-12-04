@@ -37,6 +37,7 @@ import { handleOAuthCallback } from './handlers/oauth';
 import { handleOAuthInit } from './handlers/oauth-init';
 import { handleRISCEvent } from './handlers/risc';
 import { handleManifest } from './handlers/manifest';
+import { handleCsrfToken } from './handlers/csrf-token';
 import { handleProtectedResourceMetadata, handleAuthorizationServerMetadata, mcpUnauthorizedResponse } from './handlers/mcp/oauth-metadata';
 import { handleMcp } from './handlers/mcp/handler';
 import { handleMcpRegister } from './handlers/mcp/oauth-register';
@@ -356,6 +357,11 @@ export default {
 
     if (url.pathname === '/api/read' && request.method === 'GET') {
       return addMinimalSecurityHeaders(await handleRead(request, env, ctx));
+    }
+
+    // GET /api/csrf-token - Re-obtain CSRF token for the current session
+    if (url.pathname === '/api/csrf-token' && request.method === 'GET') {
+      return addMinimalSecurityHeaders(await handleCsrfToken(request, env));
     }
 
     // CSRF Protection for Admin/User APIs

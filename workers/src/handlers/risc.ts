@@ -82,6 +82,29 @@ async function logRiscAudit(
   }
 }
 
+/**
+ * Replay protection: has this exact event already been processed successfully?
+ * Identity is the SET's jti when present, otherwise the SHA-256 of the raw token.
+ * Only 'processed' rows count, so events that failed can still be retried by the sender.
+ * Processing itself is idempotent, so a rare concurrent double-delivery is harmless.
+ */
+async function isAlreadyProcessed(
+  env: Env,
+  eventType: string,
+  eventId: string | null,
+  tokenHash: string
+): Promise<boolean> {
+  const row = await env.DB.prepare(`
+    SELECT 1 AS found FROM risc_events
+    WHERE event_type = ?
+      AND status = 'processed'
+      AND (event_id = ? OR raw_token_hash = ?)
+    LIMIT 1
+  `).bind(eventType, eventId, tokenHash).first<{ found: number }>();
+
+  return Boolean(row);
+}
+
 function parseIncomingToken(body: string, authorizationHeader: string | null): string | null {
   const authToken = authorizationHeader?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
   if (authToken) {
@@ -187,10 +210,23 @@ export async function handleRISCEvent(request: Request, env: Env): Promise<Respo
   }
 
   let processedCount = 0;
+  let duplicateCount = 0;
 
   for (const eventType of eventTypes) {
     const details = events[eventType];
     const subjectEmail = extractSubjectEmail(payload, details);
+
+    // Replay / redelivery of an already-processed event: acknowledge without re-applying
+    if (await isAlreadyProcessed(env, eventType, eventId, tokenHash)) {
+      duplicateCount += 1;
+      await logRiscAudit(env, request, 'risc_event_duplicate', {
+        event_type: eventType,
+        subject: subjectEmail,
+        event_id: eventId
+      });
+      continue;
+    }
+
     let status: 'processed' | 'failed' = 'processed';
     let errorMessage: string | null = null;
 
@@ -244,5 +280,5 @@ export async function handleRISCEvent(request: Request, env: Env): Promise<Respo
     ).run();
   }
 
-  return jsonResponse({ accepted: true, processed: processedCount }, 202, request);
+  return jsonResponse({ accepted: true, processed: processedCount, duplicates: duplicateCount }, 202, request);
 }

@@ -36,6 +36,7 @@ describe('authenticated card images use a short private cache', () => {
     expect(res.status).toBe(200);
     const cc = res.headers.get('Cache-Control')!;
     expect(cc).toBe('private, max-age=3600');
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
   });
 
   it('thumbnail: Cache-Control is private', async () => {
@@ -43,6 +44,7 @@ describe('authenticated card images use a short private cache', () => {
     expect(res.status).toBe(200);
     const cc = res.headers.get('Cache-Control')!;
     expect(cc).toBe('private, max-age=3600');
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
   });
 
   it('is neither public nor immutable, so revoked access is re-checked within an hour', () => {

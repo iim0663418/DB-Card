@@ -64,7 +64,8 @@ export async function handleGetThumbnail(
       headers: {
         'Content-Type': 'image/jpeg',
         'Cache-Control': CARD_IMAGE_CACHE_CONTROL,
-        'Access-Control-Allow-Origin': '*',
+        // No CORS header: the app loads these same-origin via <img>, and a wildcard would let any
+        // site embed/read an authenticated resource response if cookies ever became cross-site.
       },
     });
   } catch (error) {

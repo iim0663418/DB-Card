@@ -9,6 +9,12 @@ import { handleListCards } from '../src/handlers/user/received-cards/crud';
 import type { Env } from '../src/types';
 import * as oauthMiddleware from '../src/middleware/oauth';
 
+// Share-scope lookup is a separate D1 query (covered by share-scope.test.ts); keep these mocks focused on listing
+vi.mock('../src/utils/share-scope', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../src/utils/share-scope')>()),
+  getShareScopeDomain: async () => 'example.com',
+}));
+
 // Generate N unique UUIDs for test cards
 function makeUuids(n: number): string[] {
   return Array.from({ length: n }, (_, i) => `card-uuid-${String(i).padStart(4, '0')}`);

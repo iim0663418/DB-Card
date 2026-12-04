@@ -4,6 +4,7 @@
 import type { Env } from '../../../types';
 import { verifyOAuth } from '../../../middleware/oauth';
 import { errorResponse } from '../../../utils/response';
+import { getShareScopeDomain, ownerInScopeSql } from '../../../utils/share-scope';
 
 /**
  * Handle GET /api/user/received-cards/:uuid/image
@@ -21,6 +22,9 @@ export async function handleGetImage(
     }
     const user = userResult;
 
+    // Shared cards are only reachable from within the caller's own domain scope
+    const scopeDomain = await getShareScopeDomain(env.DB, user.email);
+
     // 2. Fetch card from database (with tenant isolation)
     const card = await env.DB.prepare(`
       SELECT original_image_url
@@ -30,10 +34,11 @@ export async function handleGetImage(
           user_email = ?
           OR EXISTS (
             SELECT 1 FROM shared_cards WHERE card_uuid = ? AND owner_email != ?
+              AND ${ownerInScopeSql('owner_email')}
           )
         )
     `)
-      .bind(uuid, user.email, uuid, user.email)
+      .bind(uuid, user.email, uuid, user.email, scopeDomain)
       .first();
 
     if (!card) {

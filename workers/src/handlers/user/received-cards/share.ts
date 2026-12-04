@@ -4,6 +4,7 @@
 import type { Env } from '../../../types';
 import { verifyOAuth } from '../../../middleware/oauth';
 import { jsonResponse, errorResponse } from '../../../utils/response';
+import { getShareScopeDomain } from '../../../utils/share-scope';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -37,6 +38,12 @@ export async function handleShareCard(request: Request, env: Env): Promise<Respo
     // Check ownership
     if (card.user_email !== user.email) {
       return errorResponse('FORBIDDEN', 'You do not own this card', 403);
+    }
+
+    // Sharing is limited to users admitted through a domain allowlist rule; otherwise
+    // nobody could see the share and it would only create a dangling record
+    if (!(await getShareScopeDomain(env.DB, user.email))) {
+      return errorResponse('SHARE_NOT_ALLOWED', 'Sharing is not available for this account', 403);
     }
 
     // Check if already shared

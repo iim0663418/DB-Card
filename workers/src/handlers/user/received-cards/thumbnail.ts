@@ -62,7 +62,7 @@ export async function handleGetThumbnail(
       status: 200,
       headers: {
         'Content-Type': 'image/jpeg',
-        'Cache-Control': 'public, max-age=31536000, immutable', // 1 year
+        'Cache-Control': 'private, max-age=31536000, immutable', // 1 year, browser-only: authenticated PII must not be stored by shared caches
         'Access-Control-Allow-Origin': '*',
       },
     });

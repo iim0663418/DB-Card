@@ -8,77 +8,20 @@ import { logEvent } from '../utils/audit';
 import { errorResponse } from '../utils/response';
 
 /**
- * Get card type from uuid_bindings table
- * @returns 'personal' | 'event' | 'sensitive'
- * @default 'personal' if query fails (conservative fallback)
+ * Decrypt a card's payload.
+ *
+ * Decrypted card data is deliberately NOT cached in KV: KV would hold plaintext PII outside
+ * the envelope encryption, and the cache saved almost nothing (the encrypted row is already
+ * read from D1 on every request; only two AES-GCM operations were avoided).
  */
-async function getCardType(
+async function decryptCardData(
   env: Env,
-  cardUuid: string
-): Promise<'personal' | 'event' | 'sensitive'> {
-  try {
-    const result = await env.DB.prepare(`
-      SELECT ub.type
-      FROM uuid_bindings ub
-      WHERE ub.uuid = ?
-        AND ub.status = 'bound'
-      LIMIT 1
-    `).bind(cardUuid).first<{ type: string }>();
-
-    if (!result || !result.type) {
-      console.warn(`[getCardType] No type found for ${cardUuid}, defaulting to 'personal'`);
-      return 'personal';
-    }
-
-    const cardType = result.type as 'personal' | 'event' | 'sensitive';
-    if (!['personal', 'event', 'sensitive'].includes(cardType)) {
-      console.warn(`[getCardType] Invalid type '${cardType}', defaulting to 'personal'`);
-      return 'personal';
-    }
-
-    return cardType;
-  } catch (error) {
-    console.error('[getCardType] Query failed:', error);
-    return 'personal'; // Conservative fallback
-  }
-}
-
-/**
- * Get cached card data with optional TTL
- * @param ttl - Cache expiration time in seconds (default: 300)
- * @param ttl=0 - No caching (returns decrypted data immediately)
- */
-async function getCachedCardData(
-  env: Env,
-  uuid: string,
   encryptedPayload: string,
-  wrappedDek: string,
-  ttl: number = 300
+  wrappedDek: string
 ): Promise<CardData> {
-  const cacheKey = `card:${uuid}`;
-
-  // If ttl is 0, skip cache entirely (for sensitive cards)
-  if (ttl > 0) {
-    const cached = await env.KV.get(cacheKey, {
-      type: 'json',
-      cacheTtl: ttl
-    });
-
-    if (cached) return cached as CardData;
-  }
-
-  const crypto = new EnvelopeEncryption();
-  await crypto.initialize(env);
-  const cardData = await crypto.decryptCard(encryptedPayload, wrappedDek) as CardData;
-
-  // Only cache if ttl > 0
-  if (ttl > 0) {
-    await env.KV.put(cacheKey, JSON.stringify(cardData), {
-      expirationTtl: ttl
-    });
-  }
-
-  return cardData;
+  const envelope = new EnvelopeEncryption();
+  await envelope.initialize(env);
+  return await envelope.decryptCard(encryptedPayload, wrappedDek) as CardData;
 }
 
 // CORS allowed origins whitelist
@@ -215,41 +158,9 @@ export async function handleRead(request: Request, env: Env, ctx: ExecutionConte
       return errorResponse('card_not_found', '名片不存在或已刪除', 404, request);
     }
 
-    // BDD: Mixed Cache Strategy by Card Type
-    // Get card type to determine caching strategy
-    const cardType = await getCardType(env, card_uuid);
-
     let cardData: CardData;
     try {
-      if (cardType === 'sensitive') {
-        // Scenario 1: sensitive cards - no caching (ttl=0)
-        // Decrypt every time, do not write to KV cache
-        cardData = await getCachedCardData(
-          env,
-          card_uuid,
-          card.encrypted_payload,
-          card.wrapped_dek,
-          0 // ttl=0 disables caching
-        );
-      } else if (cardType === 'event') {
-        // Scenario 2: event cards - cache 600s (10 min)
-        cardData = await getCachedCardData(
-          env,
-          card_uuid,
-          card.encrypted_payload,
-          card.wrapped_dek,
-          600 // Cache for 10 minutes (event cards change less frequently)
-        );
-      } else {
-        // Scenario 3: personal cards - cache 300s (5 min)
-        cardData = await getCachedCardData(
-          env,
-          card_uuid,
-          card.encrypted_payload,
-          card.wrapped_dek,
-          300 // Cache for 5 minutes
-        );
-      }
+      cardData = await decryptCardData(env, card.encrypted_payload, card.wrapped_dek);
     } catch (error) {
       ctx.waitUntil(logEvent(env, 'read', request, card_uuid, session_id, {
         error: 'decryption_failed',

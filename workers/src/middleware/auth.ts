@@ -54,6 +54,7 @@ export async function verifySetupToken(request: Request, env: Env): Promise<stri
       // Fallback: Check if cookie value equals SETUP_TOKEN (backward compatibility)
       const isValid = timingSafeEqual(tokenFromCookie, expectedToken);
       if (isValid) {
+        if (await isRawTokenDisabled(env)) return null;
         return '__setup_token__'; // No specific email for raw token auth
       }
     }
@@ -67,12 +68,39 @@ export async function verifySetupToken(request: Request, env: Env): Promise<stri
       const providedToken = parts[1];
       const isValid = timingSafeEqual(providedToken, expectedToken);
       if (isValid) {
+        if (await isRawTokenDisabled(env)) return null;
         return '__setup_token__';
       }
     }
   }
 
   return null;
+}
+
+/**
+ * The raw SETUP_TOKEN (Bearer header / raw cookie) carries no admin identity, so it cannot be
+ * attributed to a specific admin. Once any active admin has enabled Passkey, the raw token must
+ * stop working as a standalone credential (otherwise it bypasses Passkey enforcement).
+ * Admins then authenticate only through sessions (Passkey login, or email+token login for
+ * admins that have not enabled Passkey yet).
+ *
+ * Fails closed: if the check itself errors, the raw token is rejected.
+ * Recovery: `wrangler d1 execute ... "UPDATE admin_users SET passkey_enabled = 0 WHERE username = '...'"`.
+ */
+async function isRawTokenDisabled(env: Env): Promise<boolean> {
+  try {
+    const row = await env.DB.prepare(
+      'SELECT 1 AS found FROM admin_users WHERE is_active = 1 AND passkey_enabled = 1 LIMIT 1'
+    ).first<{ found: number }>();
+    if (row) {
+      console.warn('[Auth] Raw SETUP_TOKEN rejected: Passkey is enabled for at least one admin');
+      return true;
+    }
+    return false;
+  } catch (error) {
+    console.error('[Auth] Passkey enforcement check failed, rejecting raw SETUP_TOKEN:', error);
+    return true;
+  }
 }
 
 /**

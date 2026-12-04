@@ -13,6 +13,7 @@ import { generateOAuthNonce, storeOAuthNonce } from '../utils/oauth-nonce';
 import { generateCodeVerifier, generateCodeChallenge } from '../utils/pkce';
 import { errorResponse } from '../utils/response';
 import { getClientIP } from '../utils/ip';
+import { createOAuthBinding, buildBindingCookie } from '../utils/oauth-binding';
 
 const OAUTH_INIT_RL_WINDOW = 60_000; // 60s
 const OAUTH_INIT_RL_LIMIT = 10;
@@ -75,12 +76,16 @@ export async function handleOAuthInit(
     const codeVerifier = generateCodeVerifier();
     const codeChallenge = await generateCodeChallenge(codeVerifier);
 
-    // Store state with associated PKCE code_verifier and nonce
+    // Bind this flow to the initiating browser (login CSRF protection)
+    const binding = await createOAuthBinding();
+
+    // Store state with associated PKCE code_verifier, nonce and browser binding
     // Wait for both KV writes to complete before responding
     await Promise.all([
       storeOAuthState(state, env, {
         nonce,
-        codeVerifier
+        codeVerifier,
+        bindingHash: binding.hash
       }),
       storeOAuthNonce(nonce, env)
     ]);
@@ -94,7 +99,10 @@ export async function handleOAuthInit(
       codeChallenge,
       codeChallengeMethod: 'S256'
     }), {
-      headers: { 'Content-Type': 'application/json' }
+      headers: {
+        'Content-Type': 'application/json',
+        'Set-Cookie': buildBindingCookie(binding.token, request.url, '/oauth/callback')
+      }
     });
   } catch (error) {
     console.error('OAuth init error:', error);

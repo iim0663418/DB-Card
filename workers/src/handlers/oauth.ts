@@ -2,6 +2,7 @@ import type { Env } from '../types';
 import { SignJWT } from 'jose';
 import { generateCsrfToken, storeCsrfToken } from '../utils/csrf';
 import { getAndConsumeOAuthState } from '../utils/oauth-state';
+import { verifyOAuthBinding } from '../utils/oauth-binding';
 import { validateIDToken } from '../utils/oidc-validator';
 import { isUserDisabled } from '../utils/user-security';
 import { addOAuthSessionForUser } from '../utils/oauth-session-index';
@@ -43,6 +44,12 @@ export async function handleOAuthCallback(
   if (!stateData) {
     // Safari BFCache or expired state — redirect to login instead of raw 403
     return Response.redirect(`${origin}/user-portal.html?login=error&error=session_expired`, 302);
+  }
+
+  // Login CSRF protection: the callback must come from the browser that started the flow
+  if (!(await verifyOAuthBinding(request, stateData.bindingHash))) {
+    console.warn('[OAuth] State/browser binding mismatch');
+    return Response.redirect(`${origin}/user-portal.html?login=error&error=state_mismatch`, 302);
   }
 
   // Extract code_verifier from state data for PKCE

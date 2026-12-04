@@ -25,6 +25,8 @@ export function generateOAuthState(): string {
 export interface OAuthStateData {
   nonce?: string;
   codeVerifier?: string;
+  /** SHA-256 of the browser-binding cookie token (see oauth-binding.ts) */
+  bindingHash?: string;
   createdAt: number;
 }
 

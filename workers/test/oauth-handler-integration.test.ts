@@ -51,7 +51,7 @@ describe('Feature 3: OAuth Handler Integration', () => {
     // Mock validateAndConsumeOAuthState to return true
     vi.mock('../src/utils/oauth-state', () => ({
       validateAndConsumeOAuthState: vi.fn().mockResolvedValue(true),
-      getAndConsumeOAuthState: vi.fn().mockResolvedValue({ nonce: 'test-nonce', codeVerifier: 'test-verifier' }),
+      getAndConsumeOAuthState: vi.fn().mockResolvedValue({ nonce: 'test-nonce', codeVerifier: 'test-verifier', bindingHash: '618c91ec9e2a3fd99a1c9b3ce26725e6534701874ff42f68480228efe59e1da4' }),
       generateOAuthState: vi.fn().mockReturnValue('test-state'),
       storeOAuthState: vi.fn().mockResolvedValue(undefined),
     }));
@@ -95,9 +95,7 @@ describe('Feature 3: OAuth Handler Integration', () => {
           })
         }) as any;
 
-      const request = new Request(
-        'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state'
-      );
+      const request = new Request('https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state', { headers: { Cookie: 'oauth_bind=test-binding' } });
 
       // When: Handle OAuth callback
       const response = await handleOAuthCallback(request, mockEnv);
@@ -139,9 +137,7 @@ describe('Feature 3: OAuth Handler Integration', () => {
           })
         }) as any;
 
-      const request = new Request(
-        'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state'
-      );
+      const request = new Request('https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state', { headers: { Cookie: 'oauth_bind=test-binding' } });
 
       await handleOAuthCallback(request, mockEnv);
 
@@ -178,9 +174,7 @@ describe('Feature 3: OAuth Handler Integration', () => {
           })
         }) as any;
 
-      const request = new Request(
-        'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state'
-      );
+      const request = new Request('https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state', { headers: { Cookie: 'oauth_bind=test-binding' } });
 
       // When: Handle OAuth callback
       const response = await handleOAuthCallback(request, mockEnv);
@@ -212,9 +206,7 @@ describe('Feature 3: OAuth Handler Integration', () => {
           })
         }) as any;
 
-      const request = new Request(
-        'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state'
-      );
+      const request = new Request('https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state', { headers: { Cookie: 'oauth_bind=test-binding' } });
 
       const response = await handleOAuthCallback(request, mockEnv);
 
@@ -239,9 +231,7 @@ describe('Feature 3: OAuth Handler Integration', () => {
           json: async () => ({ email: 'user@moda.gov.tw', verified_email: false })
         }) as any;
 
-      const request = new Request(
-        'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state'
-      );
+      const request = new Request('https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state', { headers: { Cookie: 'oauth_bind=test-binding' } });
 
       const response = await handleOAuthCallback(request, mockEnv);
 
@@ -271,9 +261,7 @@ describe('Feature 3: OAuth Handler Integration', () => {
           })
         }) as any;
 
-      const request = new Request(
-        'https://db-card.moda.gov.tw/oauth/callback?code=legacy-code&state=valid-state'
-      );
+      const request = new Request('https://db-card.moda.gov.tw/oauth/callback?code=legacy-code&state=valid-state', { headers: { Cookie: 'oauth_bind=test-binding' } });
 
       // When: Handle OAuth callback with legacy response
       const response = await handleOAuthCallback(request, mockEnv);
@@ -281,6 +269,30 @@ describe('Feature 3: OAuth Handler Integration', () => {
       // Then: Should complete successfully without breaking (302 redirect)
       expect(response.status).toBe(302);
       expect(response.headers.get('Location')).toContain('login=success');
+    });
+  });
+  describe('Browser binding (login CSRF protection)', () => {
+    const url = 'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state';
+
+    it('rejects a callback without the binding cookie', async () => {
+      global.fetch = vi.fn() as any;
+      const response = await handleOAuthCallback(new Request(url), mockEnv);
+
+      expect(response.status).toBe(302);
+      expect(response.headers.get('Location')).toContain('state_mismatch');
+      expect(response.headers.get('Set-Cookie')).toBeNull();
+      expect(global.fetch).not.toHaveBeenCalled(); // never reaches the Google token exchange
+    });
+
+    it('rejects a callback whose binding cookie does not match the state', async () => {
+      global.fetch = vi.fn() as any;
+      const response = await handleOAuthCallback(
+        new Request(url, { headers: { Cookie: 'oauth_bind=attacker-token' } }),
+        mockEnv
+      );
+
+      expect(response.headers.get('Location')).toContain('state_mismatch');
+      expect(global.fetch).not.toHaveBeenCalled();
     });
   });
 });

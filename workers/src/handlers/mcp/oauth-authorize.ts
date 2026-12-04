@@ -206,17 +206,17 @@ export async function handleMcpCallback(request: Request, env: Env, ctx: Executi
     const tokens = await tokenResponse.json() as any;
 
     // Validate Google ID Token (reuse oidc-validator.ts)
-    const idTokenPayload = await validateIDToken(tokens.id_token, env);
+    const idTokenPayload = await validateIDToken(tokens.id_token, env, state.nonce);
     const email = idTokenPayload.email;
 
     // Check email allowlist (reuse oauth.ts SQL pattern)
     const domain = email.split('@')[1];
     const allowlistResult = await env.DB.prepare(`
       SELECT 1 FROM email_allowlist
-      WHERE (type = 'domain' AND domain = ?)
-         OR (type = 'email' AND domain = ?)
+      WHERE (type = 'domain' AND LOWER(domain) = ?)
+         OR (type = 'email' AND LOWER(domain) = ?)
       LIMIT 1
-    `).bind(domain, email).first<{ 1: number }>();
+    `).bind(domain.toLowerCase(), email.toLowerCase()).first<{ 1: number }>();
 
     // Scenario 7: email not in allowlist
     if (!allowlistResult) {

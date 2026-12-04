@@ -37,10 +37,10 @@ async function checkEmailAllowed(db: D1Database, email: string): Promise<boolean
   // Scenario 2: Individual email whitelist (e.g., 'chingw@acs.gov.tw')
   const result = await db.prepare(`
     SELECT 1 FROM email_allowlist
-    WHERE (type = 'domain' AND domain = ?)
-       OR (type = 'email' AND domain = ?)
+    WHERE (type = 'domain' AND LOWER(domain) = ?)
+       OR (type = 'email' AND LOWER(domain) = ?)
     LIMIT 1
-  `).bind(domain, email).first<{ 1: number }>();
+  `).bind(domain.toLowerCase(), email.toLowerCase()).first<{ 1: number }>();
 
   return result !== null;
 }

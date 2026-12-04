@@ -103,7 +103,7 @@ describe('Feature 3: OAuth Handler Integration', () => {
       const response = await handleOAuthCallback(request, mockEnv);
 
       // Then: ID Token should be validated
-      expect(mockValidateIDToken).toHaveBeenCalledWith('mock-id-token', mockEnv);
+      expect(mockValidateIDToken).toHaveBeenCalledWith('mock-id-token', mockEnv, 'test-nonce');
 
       // Then: UserInfo API should NOT be called
       expect(global.fetch).toHaveBeenCalledTimes(1); // Only token exchange, not UserInfo
@@ -172,6 +172,7 @@ describe('Feature 3: OAuth Handler Integration', () => {
           ok: true,
           json: async () => ({
             email: 'user@moda.gov.tw',
+            verified_email: true,
             name: 'Test User',
             picture: 'https://example.com/photo.jpg'
           })
@@ -197,13 +198,11 @@ describe('Feature 3: OAuth Handler Integration', () => {
       consoleWarnSpy.mockRestore();
     });
 
-    it('should fallback to UserInfo API when ID Token validation fails', async () => {
+    it('must NOT fall back to UserInfo API when a present ID Token fails validation', async () => {
       const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-      // Mock validateIDToken to fail
-      mockValidateIDToken.mockRejectedValue(new Error('Invalid signature'));
+      mockValidateIDToken.mockRejectedValue(new Error('Nonce mismatch'));
 
-      // Mock token exchange with id_token (but validation will fail)
       global.fetch = vi.fn()
         .mockResolvedValueOnce({
           ok: true,
@@ -211,37 +210,44 @@ describe('Feature 3: OAuth Handler Integration', () => {
             access_token: 'mock-access-token',
             id_token: 'invalid-id-token'
           })
-        })
-        .mockResolvedValueOnce({
-          ok: true,
-          json: async () => ({
-            email: 'user@moda.gov.tw',
-            name: 'Test User',
-            picture: 'https://example.com/photo.jpg'
-          })
         }) as any;
 
       const request = new Request(
         'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state'
       );
 
-      // When: Handle OAuth callback
       const response = await handleOAuthCallback(request, mockEnv);
 
-      // Then: Error should be logged
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        'ID Token validation failed, falling back to UserInfo API:',
-        expect.any(Error)
-      );
-
-      // Then: UserInfo API should be called as fallback
-      expect(global.fetch).toHaveBeenCalledTimes(2);
-
-      // Then: Login should complete successfully using UserInfo API
+      // Only the token exchange happened; UserInfo API was never called
+      expect(global.fetch).toHaveBeenCalledTimes(1);
       expect(response.status).toBe(302);
-      expect(response.headers.get('Location')).toContain('login=success');
+      expect(response.headers.get('Location')).toContain('login=error');
+      expect(response.headers.get('Location')).toContain('authentication_failed');
+      expect(response.headers.get('Set-Cookie')).toBeNull();
 
       consoleErrorSpy.mockRestore();
+    });
+
+    it('rejects UserInfo fallback when the email is not verified', async () => {
+      global.fetch = vi.fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ access_token: 'mock-access-token' })
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ email: 'user@moda.gov.tw', verified_email: false })
+        }) as any;
+
+      const request = new Request(
+        'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state'
+      );
+
+      const response = await handleOAuthCallback(request, mockEnv);
+
+      expect(response.status).toBe(302);
+      expect(response.headers.get('Location')).toContain('email_not_verified');
+      expect(response.headers.get('Set-Cookie')).toBeNull();
     });
 
     it('should maintain backward compatibility with existing flow', async () => {
@@ -259,6 +265,7 @@ describe('Feature 3: OAuth Handler Integration', () => {
           ok: true,
           json: async () => ({
             email: 'user@moda.gov.tw',
+            verified_email: true,
             name: 'Legacy User',
             picture: 'https://example.com/legacy.jpg'
           })

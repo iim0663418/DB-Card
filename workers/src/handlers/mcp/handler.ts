@@ -138,10 +138,10 @@ async function validateToken(
     const domain = email.split('@')[1];
     const allowed = await env.DB.prepare(`
       SELECT 1 FROM email_allowlist
-      WHERE (type = 'domain' AND domain = ?)
-         OR (type = 'email' AND domain = ?)
+      WHERE (type = 'domain' AND LOWER(domain) = ?)
+         OR (type = 'email' AND LOWER(domain) = ?)
       LIMIT 1
-    `).bind(domain, email).first();
+    `).bind(domain.toLowerCase(), email.toLowerCase()).first();
 
     if (!allowed) return null;
 

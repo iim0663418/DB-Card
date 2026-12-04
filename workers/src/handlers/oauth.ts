@@ -106,31 +106,21 @@ export async function handleOAuthCallback(
 
     const tokens = await tokenResponse.json() as any;
 
-    // ✅ BDD Scenario 10, 11: ID Token Validation with UserInfo API Fallback
+    // ID Token is authoritative when present. A present-but-invalid ID token must NOT
+    // fall back to the UserInfo API (that would bypass nonce / signature checks).
     let userInfo: any;
 
     if (tokens.id_token) {
-      // ✅ Scenario 10: Priority path - Use ID Token validation
-      try {
-        const idTokenPayload = await validateIDToken(tokens.id_token, env);
-        userInfo = {
-          email: idTokenPayload.email,
-          name: idTokenPayload.name,
-          picture: idTokenPayload.picture
-        };
-        console.log('ID Token validation successful');
-      } catch (error) {
-        console.error('ID Token validation failed, falling back to UserInfo API:', error);
-        // Fall through to UserInfo API
-        userInfo = null;
-      }
+      const idTokenPayload = await validateIDToken(tokens.id_token, env, stateData.nonce);
+      userInfo = {
+        email: idTokenPayload.email,
+        name: idTokenPayload.name,
+        picture: idTokenPayload.picture
+      };
+      console.log('ID Token validation successful');
     } else {
-      // ⚠️ Scenario 11: Backward compatibility - ID Token not found
+      // Backward compatibility: no ID Token returned -> UserInfo API (code was exchanged directly with PKCE)
       console.warn('ID Token not found, falling back to UserInfo API');
-    }
-
-    // Fallback to UserInfo API if ID Token validation failed or not present
-    if (!userInfo) {
       const userInfoResponse = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
         headers: { Authorization: `Bearer ${tokens.access_token}` }
       });
@@ -140,6 +130,9 @@ export async function handleOAuthCallback(
       }
 
       userInfo = await userInfoResponse.json() as any;
+      if (userInfo.verified_email !== true) {
+        return Response.redirect(`${url.origin}/user-portal.html?login=error&error=email_not_verified`, 302);
+      }
     }
 
     // ⚠️ SECURITY: Validate email allowlist (database-driven, no hardcoded values)
@@ -157,10 +150,10 @@ export async function handleOAuthCallback(
     // Check email_allowlist for both domain and individual email entries
     const allowlistResult = await env.DB.prepare(`
       SELECT 1 FROM email_allowlist
-      WHERE (type = 'domain' AND domain = ?)
-         OR (type = 'email' AND domain = ?)
+      WHERE (type = 'domain' AND LOWER(domain) = ?)
+         OR (type = 'email' AND LOWER(domain) = ?)
       LIMIT 1
-    `).bind(domain, email).first<{ 1: number }>();
+    `).bind(domain.toLowerCase(), email.toLowerCase()).first<{ 1: number }>();
 
     if (!allowlistResult) {
       return Response.redirect(`${url.origin}/user-portal.html?login=error&error=unauthorized_domain`, 302);

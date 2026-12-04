@@ -375,7 +375,7 @@ export default {
                             url.pathname.startsWith('/mcp');
 
     if (!isLoginEndpoint && !isPublicEndpoint &&
-        (request.method === 'POST' || request.method === 'PUT' || request.method === 'DELETE')) {
+        (request.method === 'POST' || request.method === 'PUT' || request.method === 'PATCH' || request.method === 'DELETE')) {
       const csrfCheck = await csrfMiddleware(request, env);
       if (csrfCheck) {
         return csrfCheck;

@@ -10,6 +10,7 @@ vi.mock('../src/middleware/oauth', () => ({
 
 import { handleGetImage } from '../src/handlers/user/received-cards/image';
 import { handleGetThumbnail } from '../src/handlers/user/received-cards/thumbnail';
+import { CARD_IMAGE_CACHE_CONTROL } from '../src/utils/card-image-cache';
 import type { Env } from '../src/types';
 
 const env = workerEnv as unknown as Env;
@@ -29,20 +30,23 @@ beforeAll(async () => {
   ]);
 });
 
-describe('authenticated card images are not publicly cacheable', () => {
+describe('authenticated card images use a short private cache', () => {
   it('original image: Cache-Control is private', async () => {
     const res = await handleGetImage(req(), env, UUID);
     expect(res.status).toBe(200);
     const cc = res.headers.get('Cache-Control')!;
-    expect(cc).toContain('private');
-    expect(cc).not.toContain('public');
+    expect(cc).toBe('private, max-age=3600');
   });
 
   it('thumbnail: Cache-Control is private', async () => {
     const res = await handleGetThumbnail(req(), env, UUID);
     expect(res.status).toBe(200);
     const cc = res.headers.get('Cache-Control')!;
-    expect(cc).toContain('private');
-    expect(cc).not.toContain('public');
+    expect(cc).toBe('private, max-age=3600');
+  });
+
+  it('is neither public nor immutable, so revoked access is re-checked within an hour', () => {
+    expect(CARD_IMAGE_CACHE_CONTROL).not.toContain('public');
+    expect(CARD_IMAGE_CACHE_CONTROL).not.toContain('immutable');
   });
 });

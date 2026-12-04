@@ -4,6 +4,7 @@
 import type { Env } from '../../../types';
 import { verifyOAuth } from '../../../middleware/oauth';
 import { errorResponse } from '../../../utils/response';
+import { CARD_IMAGE_CACHE_CONTROL } from '../../../utils/card-image-cache';
 import { getShareScopeDomain, ownerInScopeSql } from '../../../utils/share-scope';
 
 /**
@@ -61,7 +62,7 @@ export async function handleGetImage(
       status: 200,
       headers: {
         'Content-Type': imageObj.httpMetadata?.contentType || 'image/jpeg',
-        'Cache-Control': 'private, max-age=31536000, immutable', // 1 year, browser-only: authenticated PII must not be stored by shared caches
+        'Cache-Control': CARD_IMAGE_CACHE_CONTROL,
         'Access-Control-Allow-Origin': '*',
       },
     });

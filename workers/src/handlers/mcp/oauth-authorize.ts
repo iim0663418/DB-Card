@@ -5,7 +5,7 @@ import { generateOAuthNonce, storeOAuthNonce } from '../../utils/oauth-nonce';
 import { validateIDToken } from '../../utils/oidc-validator';
 import { isUserDisabled } from '../../utils/user-security';
 import { resolveClientMetadata } from './oauth-client-metadata';
-import { createOAuthBinding, buildBindingCookie, verifyOAuthBinding } from '../../utils/oauth-binding';
+import { createOAuthBinding, buildBindingCookie, buildClearBindingCookie, verifyOAuthBinding } from '../../utils/oauth-binding';
 
 const MCP_AUTH_STATE_PREFIX = 'mcp_auth_state:';
 const MCP_AUTH_CODE_PREFIX = 'mcp_auth_code:';
@@ -292,7 +292,17 @@ export async function handleMcpCallback(request: Request, env: Env, ctx: Executi
     // RFC 9207: issuer identification
     const issuer = env.CUSTOM_DOMAIN || env.WORKER_URL;
     dest.searchParams.set('iss', issuer);
-    return Response.redirect(dest.toString(), 302);
+
+    // The one-time browser binding has done its job; expire it (same path/flags as when it was set).
+    // The authorization code is in the URL, so keep the redirect out of any cache.
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: dest.toString(),
+        'Set-Cookie': buildClearBindingCookie(request.url, '/mcp/callback'),
+        'Cache-Control': 'no-store',
+      },
+    });
 
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);

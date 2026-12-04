@@ -113,6 +113,30 @@ export class RateLimiterDO extends DurableObject {
   }
 
   /**
+   * Atomically claim a one-time key (RPC method).
+   * Durable Object requests for the same id are serialized, so exactly one caller gets `true`;
+   * every later caller (until the TTL elapses) gets `false`. Used for single-use tokens where
+   * KV's get-then-delete is racy.
+   */
+  async consumeOnce(key: string, ttlSeconds: number): Promise<boolean> {
+    const storageKey = `consumed:${key}`;
+    const now = Date.now();
+
+    const existing = await this.ctx.storage.get<{ expiry: number }>(storageKey);
+    if (existing && existing.expiry >= now) {
+      return false;
+    }
+
+    await this.ctx.storage.put(storageKey, { expiry: now + ttlSeconds * 1000 });
+
+    // Make sure the cleanup alarm is scheduled
+    if ((await this.ctx.storage.getAlarm()) === null) {
+      await this.ctx.storage.setAlarm(now + 3600000);
+    }
+    return true;
+  }
+
+  /**
    * Alarm handler for cleanup (optional)
    */
   async alarm(): Promise<void> {
@@ -120,7 +144,7 @@ export class RateLimiterDO extends DurableObject {
     const allKeys = await this.ctx.storage.list<IdempotencyCache>();
     
     for (const [key, value] of allKeys) {
-      if (key.startsWith('idempotency:') && value.expiry < now) {
+      if ((key.startsWith('idempotency:') || key.startsWith('consumed:')) && value.expiry < now) {
         await this.ctx.storage.delete(key);
       }
     }

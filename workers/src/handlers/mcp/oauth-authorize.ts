@@ -5,6 +5,7 @@ import { generateOAuthNonce, storeOAuthNonce } from '../../utils/oauth-nonce';
 import { validateIDToken } from '../../utils/oidc-validator';
 import { isUserDisabled } from '../../utils/user-security';
 import { resolveClientMetadata } from './oauth-client-metadata';
+import { createOAuthBinding, buildBindingCookie, verifyOAuthBinding, withBindingCleared } from '../../utils/oauth-binding';
 
 const MCP_AUTH_STATE_PREFIX = 'mcp_auth_state:';
 const MCP_AUTH_CODE_PREFIX = 'mcp_auth_code:';
@@ -21,6 +22,7 @@ interface McpAuthState {
   client_state: string;
   google_code_verifier: string;
   nonce: string;
+  binding_hash: string;
 }
 
 function authorizeError(error: string, description?: string, status = 400): Response {
@@ -108,6 +110,7 @@ export async function handleMcpAuthorize(request: Request, env: Env, ctx: Execut
   const googleCodeVerifier = generateCodeVerifier();
   const googleCodeChallenge = await generateCodeChallenge(googleCodeVerifier);
   const nonce = generateOAuthNonce();
+  const binding = await createOAuthBinding();
 
   const mcpAuthState: McpAuthState = {
     client_id: clientId,
@@ -118,6 +121,7 @@ export async function handleMcpAuthorize(request: Request, env: Env, ctx: Execut
     client_state: clientState,
     google_code_verifier: googleCodeVerifier,
     nonce,
+    binding_hash: binding.hash,
   };
 
   await Promise.all([
@@ -139,7 +143,15 @@ export async function handleMcpAuthorize(request: Request, env: Env, ctx: Execut
   googleAuthUrl.searchParams.set('code_challenge_method', 'S256');
   googleAuthUrl.searchParams.set('nonce', nonce);
 
-  return Response.redirect(googleAuthUrl.toString(), 302);
+  // Bind this flow to the initiating browser (login CSRF protection)
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: googleAuthUrl.toString(),
+      'Set-Cookie': buildBindingCookie(binding.token, request.url, '/mcp/callback'),
+      'Cache-Control': 'no-store',
+    },
+  });
 }
 
 // Scenario 5, 6, 7: Handle Google callback
@@ -163,6 +175,30 @@ export async function handleMcpCallback(request: Request, env: Env, ctx: Executi
   await env.KV.delete(`${MCP_AUTH_STATE_PREFIX}${googleState}`);
 
   const state = JSON.parse(stateRaw) as McpAuthState;
+  const { redirect_uri, client_state } = state;
+
+  // Login CSRF protection: callback must come from the browser that started the flow
+  if (!(await verifyOAuthBinding(request, state.binding_hash))) {
+    ctx.waitUntil(env.DB.prepare(`INSERT INTO audit_logs (event_type, user_agent, ip_address, timestamp, details) VALUES (?, ?, ?, ?, ?)`)
+      .bind('mcp_auth_failed', cbUa, cbIp, Date.now(), JSON.stringify({ reason: 'state_binding_mismatch' })).run().catch(() => {}));
+    return new Response('Invalid or expired state', { status: 400 });
+  }
+
+  // From here on the binding is verified and consumed: expire the cookie whatever the outcome
+  const response = await completeMcpCallback(request, env, ctx, state, googleCode, error, cbIp, cbUa);
+  return withBindingCleared(response, request.url, '/mcp/callback');
+}
+
+async function completeMcpCallback(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  state: McpAuthState,
+  googleCode: string | null,
+  error: string | null,
+  cbIp: string,
+  cbUa: string
+): Promise<Response> {
   const { redirect_uri, client_state } = state;
 
   // Scenario 6: Google returned an error
@@ -206,17 +242,17 @@ export async function handleMcpCallback(request: Request, env: Env, ctx: Executi
     const tokens = await tokenResponse.json() as any;
 
     // Validate Google ID Token (reuse oidc-validator.ts)
-    const idTokenPayload = await validateIDToken(tokens.id_token, env);
+    const idTokenPayload = await validateIDToken(tokens.id_token, env, state.nonce);
     const email = idTokenPayload.email;
 
     // Check email allowlist (reuse oauth.ts SQL pattern)
     const domain = email.split('@')[1];
     const allowlistResult = await env.DB.prepare(`
       SELECT 1 FROM email_allowlist
-      WHERE (type = 'domain' AND domain = ?)
-         OR (type = 'email' AND domain = ?)
+      WHERE (type = 'domain' AND LOWER(domain) = ?)
+         OR (type = 'email' AND LOWER(domain) = ?)
       LIMIT 1
-    `).bind(domain, email).first<{ 1: number }>();
+    `).bind(domain.toLowerCase(), email.toLowerCase()).first<{ 1: number }>();
 
     // Scenario 7: email not in allowlist
     if (!allowlistResult) {
@@ -273,7 +309,12 @@ export async function handleMcpCallback(request: Request, env: Env, ctx: Executi
     // RFC 9207: issuer identification
     const issuer = env.CUSTOM_DOMAIN || env.WORKER_URL;
     dest.searchParams.set('iss', issuer);
-    return Response.redirect(dest.toString(), 302);
+
+    // The authorization code is in the URL, so keep the redirect out of any cache.
+    return new Response(null, {
+      status: 302,
+      headers: { Location: dest.toString(), 'Cache-Control': 'no-store' },
+    });
 
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);

@@ -82,6 +82,40 @@ export class RateLimiterDO extends DurableObject {
   }
 
   /**
+   * Atomically gate an attempt and record it if it failed (RPC method).
+   *
+   * Everything happens inside one serialized Durable Object call, so concurrent requests cannot
+   * all pass a check made before any failure is recorded (check-then-record would let a burst of
+   * guesses through). Order of events:
+   *   - limit already reached  -> blocked (a successful attempt is refused too)
+   *   - otherwise, if `succeeded` is false -> record one failure
+   * Successful attempts are never recorded, so legitimate bursts do not consume the budget.
+   * The caller must treat the attempt as valid only if it is not blocked AND `succeeded` is true.
+   */
+  async recordAttempt(
+    dimension: string,
+    identifier: string,
+    windowMs: number,
+    limit: number,
+    succeeded: boolean
+  ): Promise<{ blocked: boolean; retryAfter?: number }> {
+    const key = `${dimension}:${identifier}`;
+    const now = Date.now();
+    const state = await this.ctx.storage.get<RateLimitState>(key);
+    const validRequests = (state?.requests || []).filter(t => t > now - windowMs);
+
+    if (validRequests.length >= limit) {
+      return { blocked: true, retryAfter: Math.ceil((validRequests[0] + windowMs - now) / 1000) };
+    }
+
+    if (!succeeded) {
+      validRequests.push(now);
+      await this.ctx.storage.put(key, { requests: validRequests });
+    }
+    return { blocked: false };
+  }
+
+  /**
    * Get idempotency cached response (RPC method)
    */
   async getIdempotency(key: string): Promise<string | null> {
@@ -113,6 +147,30 @@ export class RateLimiterDO extends DurableObject {
   }
 
   /**
+   * Atomically claim a one-time key (RPC method).
+   * Durable Object requests for the same id are serialized, so exactly one caller gets `true`;
+   * every later caller (until the TTL elapses) gets `false`. Used for single-use tokens where
+   * KV's get-then-delete is racy.
+   */
+  async consumeOnce(key: string, ttlSeconds: number): Promise<boolean> {
+    const storageKey = `consumed:${key}`;
+    const now = Date.now();
+
+    const existing = await this.ctx.storage.get<{ expiry: number }>(storageKey);
+    if (existing && existing.expiry >= now) {
+      return false;
+    }
+
+    await this.ctx.storage.put(storageKey, { expiry: now + ttlSeconds * 1000 });
+
+    // Make sure the cleanup alarm is scheduled
+    if ((await this.ctx.storage.getAlarm()) === null) {
+      await this.ctx.storage.setAlarm(now + 3600000);
+    }
+    return true;
+  }
+
+  /**
    * Alarm handler for cleanup (optional)
    */
   async alarm(): Promise<void> {
@@ -120,7 +178,7 @@ export class RateLimiterDO extends DurableObject {
     const allKeys = await this.ctx.storage.list<IdempotencyCache>();
     
     for (const [key, value] of allKeys) {
-      if (key.startsWith('idempotency:') && value.expiry < now) {
+      if ((key.startsWith('idempotency:') || key.startsWith('consumed:')) && value.expiry < now) {
         await this.ctx.storage.delete(key);
       }
     }

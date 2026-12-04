@@ -10,6 +10,7 @@ import { jsonResponse, errorResponse } from '../../../utils/response';
 import { extractTagsFromOrganization } from '../../../utils/tags';
 import { normalizeToTraditional } from '../../../utils/chinese-converter';
 import { normalizeOrganizationAlias } from '../../../utils/search-helpers';
+import { getShareScopeDomain, ownerInScopeSql } from '../../../utils/share-scope';
 
 interface SaveCardRequest {
   upload_id?: string;  // Optional for manual add
@@ -358,6 +359,9 @@ export async function handleListCards(request: Request, env: Env): Promise<Respo
       }
     }
 
+    // Shared cards are only visible within the caller's own domain scope (null matches nothing)
+    const scopeDomain = await getShareScopeDomain(env.DB, user.email);
+
     // Fetch raw results
     let rawResults: any[];
 
@@ -393,10 +397,11 @@ export async function handleListCards(request: Request, env: Env): Promise<Respo
           INNER JOIN received_cards rc ON sc.card_uuid = rc.uuid
           WHERE rc.deleted_at IS NULL AND rc.merged_to IS NULL
             AND rc.user_email != ?
+            AND ${ownerInScopeSql('rc.user_email')}
 
           ORDER BY sort_ts DESC, uuid DESC
           LIMIT ?
-        `).bind(user.email, user.email, fetchLimit);
+        `).bind(user.email, user.email, scopeDomain, fetchLimit);
       } else {
         stmt = env.DB.prepare(`
           SELECT
@@ -428,12 +433,13 @@ export async function handleListCards(request: Request, env: Env): Promise<Respo
           INNER JOIN received_cards rc ON sc.card_uuid = rc.uuid
           WHERE rc.deleted_at IS NULL AND rc.merged_to IS NULL
             AND rc.user_email != ?
+            AND ${ownerInScopeSql('rc.user_email')}
             AND (CAST(COALESCE(rc.updated_at, rc.created_at) AS INTEGER) < ?
                  OR (CAST(COALESCE(rc.updated_at, rc.created_at) AS INTEGER) = ? AND rc.uuid < ?))
 
           ORDER BY sort_ts DESC, uuid DESC
           LIMIT ?
-        `).bind(user.email, cursorTs, cursorTs, cursorUuid, user.email, cursorTs, cursorTs, cursorUuid, fetchLimit);
+        `).bind(user.email, cursorTs, cursorTs, cursorUuid, user.email, scopeDomain, cursorTs, cursorTs, cursorUuid, fetchLimit);
       }
       rawResults = (await stmt.all()).results as any[];
     } else {
@@ -465,9 +471,10 @@ export async function handleListCards(request: Request, env: Env): Promise<Respo
         INNER JOIN received_cards rc ON sc.card_uuid = rc.uuid
         WHERE rc.deleted_at IS NULL AND rc.merged_to IS NULL
           AND rc.user_email != ?
+            AND ${ownerInScopeSql('rc.user_email')}
 
         ORDER BY sort_ts DESC
-      `).bind(user.email, user.email).all()).results as any[];
+      `).bind(user.email, user.email, scopeDomain).all()).results as any[];
     }
 
     // Determine page slice (prefetch+1 pattern)

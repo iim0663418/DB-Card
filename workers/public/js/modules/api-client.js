@@ -127,9 +127,14 @@ export const APIClient = {
     }
 
     // Error path: structure error data
+    // Server shapes: { error: { code, message } } (errorResponse), { error: 'text' } (adminErrorResponse),
+    // or flat { code, message }. Never put the nested error object into `code`.
+    const errField = bodyData?.error;
+    const errObj = errField && typeof errField === 'object' ? errField : null;
+    const errText = typeof errField === 'string' ? errField : null;
     const errorData = {
-      code: bodyData?.code || bodyData?.error || `HTTP_${response.status}`,
-      message: bodyData?.message || `HTTP ${response.status}`,
+      code: errObj?.code || bodyData?.code || errText || `HTTP_${response.status}`,
+      message: errObj?.message || bodyData?.message || errText || `HTTP ${response.status}`,
       requestId: bodyData?.requestId || response.headers.get('x-request-id'),
       retryable: bodyData?.retryable ?? false,
       retryAfter: response.headers.get('retry-after') ? parseInt(response.headers.get('retry-after')) : null

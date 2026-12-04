@@ -56,8 +56,13 @@ export async function csrfMiddleware(request: Request, env: Env): Promise<Respon
   // Validate CSRF token against stored value
   const storedToken = await env.KV.get(`csrf_token:${sessionToken}`);
   if (!storedToken) {
-    // No stored CSRF token, might be expired session
-    // Let auth middleware handle session validation
+    // No stored CSRF token. Every login path stores one alongside the session
+    // (same TTL), so this is only legitimate when the session itself is gone —
+    // in that case auth middleware answers 401. If the session is still valid
+    // but its CSRF token is missing, fail closed instead of accepting any header value.
+    if (await sessionExists(env, sessionToken)) {
+      return errorResponse('csrf_token_invalid', 'CSRF token expired or unavailable', 403, request);
+    }
     return null;
   }
 
@@ -85,6 +90,18 @@ export async function csrfMiddleware(request: Request, env: Env): Promise<Respon
 
   // CSRF validation passed, continue to auth middleware
   return null;
+}
+
+/**
+ * Check whether the cookie value maps to a live session (admin passkey/setup-token or user OAuth).
+ */
+async function sessionExists(env: Env, sessionToken: string): Promise<boolean> {
+  const [passkey, setup, oauth] = await Promise.all([
+    env.KV.get(`passkey_session:${sessionToken}`),
+    env.KV.get(`setup_token_session:${sessionToken}`),
+    env.KV.get(`oauth_session:${sessionToken}`)
+  ]);
+  return Boolean(passkey || setup || oauth);
 }
 
 /**

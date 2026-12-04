@@ -5,6 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { handleOAuthCallback } from '../src/handlers/oauth';
+import { addMinimalSecurityHeaders } from '../src/utils/security-headers';
 import type { Env } from '../src/types';
 
 // Mock oidc-validator at module level (Vitest 4 requires this for ESM in Workers pool)
@@ -51,7 +52,7 @@ describe('Feature 3: OAuth Handler Integration', () => {
     // Mock validateAndConsumeOAuthState to return true
     vi.mock('../src/utils/oauth-state', () => ({
       validateAndConsumeOAuthState: vi.fn().mockResolvedValue(true),
-      getAndConsumeOAuthState: vi.fn().mockResolvedValue({ nonce: 'test-nonce', codeVerifier: 'test-verifier' }),
+      getAndConsumeOAuthState: vi.fn().mockResolvedValue({ nonce: 'test-nonce', codeVerifier: 'test-verifier', bindingHash: '618c91ec9e2a3fd99a1c9b3ce26725e6534701874ff42f68480228efe59e1da4' }),
       generateOAuthState: vi.fn().mockReturnValue('test-state'),
       storeOAuthState: vi.fn().mockResolvedValue(undefined),
     }));
@@ -95,15 +96,13 @@ describe('Feature 3: OAuth Handler Integration', () => {
           })
         }) as any;
 
-      const request = new Request(
-        'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state'
-      );
+      const request = new Request('https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state', { headers: { Cookie: 'oauth_bind=test-binding' } });
 
       // When: Handle OAuth callback
       const response = await handleOAuthCallback(request, mockEnv);
 
       // Then: ID Token should be validated
-      expect(mockValidateIDToken).toHaveBeenCalledWith('mock-id-token', mockEnv);
+      expect(mockValidateIDToken).toHaveBeenCalledWith('mock-id-token', mockEnv, 'test-nonce');
 
       // Then: UserInfo API should NOT be called
       expect(global.fetch).toHaveBeenCalledTimes(1); // Only token exchange, not UserInfo
@@ -139,9 +138,7 @@ describe('Feature 3: OAuth Handler Integration', () => {
           })
         }) as any;
 
-      const request = new Request(
-        'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state'
-      );
+      const request = new Request('https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state', { headers: { Cookie: 'oauth_bind=test-binding' } });
 
       await handleOAuthCallback(request, mockEnv);
 
@@ -172,14 +169,13 @@ describe('Feature 3: OAuth Handler Integration', () => {
           ok: true,
           json: async () => ({
             email: 'user@moda.gov.tw',
+            verified_email: true,
             name: 'Test User',
             picture: 'https://example.com/photo.jpg'
           })
         }) as any;
 
-      const request = new Request(
-        'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state'
-      );
+      const request = new Request('https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state', { headers: { Cookie: 'oauth_bind=test-binding' } });
 
       // When: Handle OAuth callback
       const response = await handleOAuthCallback(request, mockEnv);
@@ -197,13 +193,11 @@ describe('Feature 3: OAuth Handler Integration', () => {
       consoleWarnSpy.mockRestore();
     });
 
-    it('should fallback to UserInfo API when ID Token validation fails', async () => {
+    it('must NOT fall back to UserInfo API when a present ID Token fails validation', async () => {
       const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-      // Mock validateIDToken to fail
-      mockValidateIDToken.mockRejectedValue(new Error('Invalid signature'));
+      mockValidateIDToken.mockRejectedValue(new Error('Nonce mismatch'));
 
-      // Mock token exchange with id_token (but validation will fail)
       global.fetch = vi.fn()
         .mockResolvedValueOnce({
           ok: true,
@@ -211,37 +205,41 @@ describe('Feature 3: OAuth Handler Integration', () => {
             access_token: 'mock-access-token',
             id_token: 'invalid-id-token'
           })
+        }) as any;
+
+      const request = new Request('https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state', { headers: { Cookie: 'oauth_bind=test-binding' } });
+
+      const response = await handleOAuthCallback(request, mockEnv);
+
+      // Only the token exchange happened; UserInfo API was never called
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(response.status).toBe(302);
+      expect(response.headers.get('Location')).toContain('login=error');
+      expect(response.headers.get('Location')).toContain('authentication_failed');
+      // No session is created, but the one-time binding cookie is still expired
+      expect(response.headers.getSetCookie()).toEqual(['oauth_bind=; HttpOnly; SameSite=Lax; Max-Age=0; Path=/oauth/callback; Secure']);
+
+      consoleErrorSpy.mockRestore();
+    });
+
+    it('rejects UserInfo fallback when the email is not verified', async () => {
+      global.fetch = vi.fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ access_token: 'mock-access-token' })
         })
         .mockResolvedValueOnce({
           ok: true,
-          json: async () => ({
-            email: 'user@moda.gov.tw',
-            name: 'Test User',
-            picture: 'https://example.com/photo.jpg'
-          })
+          json: async () => ({ email: 'user@moda.gov.tw', verified_email: false })
         }) as any;
 
-      const request = new Request(
-        'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state'
-      );
+      const request = new Request('https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state', { headers: { Cookie: 'oauth_bind=test-binding' } });
 
-      // When: Handle OAuth callback
       const response = await handleOAuthCallback(request, mockEnv);
 
-      // Then: Error should be logged
-      expect(consoleErrorSpy).toHaveBeenCalledWith(
-        'ID Token validation failed, falling back to UserInfo API:',
-        expect.any(Error)
-      );
-
-      // Then: UserInfo API should be called as fallback
-      expect(global.fetch).toHaveBeenCalledTimes(2);
-
-      // Then: Login should complete successfully using UserInfo API
       expect(response.status).toBe(302);
-      expect(response.headers.get('Location')).toContain('login=success');
-
-      consoleErrorSpy.mockRestore();
+      expect(response.headers.get('Location')).toContain('email_not_verified');
+      expect(response.headers.getSetCookie()).toEqual(['oauth_bind=; HttpOnly; SameSite=Lax; Max-Age=0; Path=/oauth/callback; Secure']);
     });
 
     it('should maintain backward compatibility with existing flow', async () => {
@@ -259,14 +257,13 @@ describe('Feature 3: OAuth Handler Integration', () => {
           ok: true,
           json: async () => ({
             email: 'user@moda.gov.tw',
+            verified_email: true,
             name: 'Legacy User',
             picture: 'https://example.com/legacy.jpg'
           })
         }) as any;
 
-      const request = new Request(
-        'https://db-card.moda.gov.tw/oauth/callback?code=legacy-code&state=valid-state'
-      );
+      const request = new Request('https://db-card.moda.gov.tw/oauth/callback?code=legacy-code&state=valid-state', { headers: { Cookie: 'oauth_bind=test-binding' } });
 
       // When: Handle OAuth callback with legacy response
       const response = await handleOAuthCallback(request, mockEnv);
@@ -274,6 +271,95 @@ describe('Feature 3: OAuth Handler Integration', () => {
       // Then: Should complete successfully without breaking (302 redirect)
       expect(response.status).toBe(302);
       expect(response.headers.get('Location')).toContain('login=success');
+    });
+  });
+  describe('Browser binding cookie is cleared after a successful login', () => {
+    it('sets auth_token and expires oauth_bind as two separate cookies, even through the header wrapper', async () => {
+      mockValidateIDToken.mockResolvedValue({
+        email: 'user@moda.gov.tw', email_verified: true, name: 'T', picture: ''
+      });
+      global.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ access_token: 'a', id_token: 'id' })
+      }) as any;
+
+      const request = new Request(
+        'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state',
+        { headers: { Cookie: 'oauth_bind=test-binding' } }
+      );
+      const raw = await handleOAuthCallback(request, mockEnv);
+      expect(raw.headers.get('Location')).toContain('login=success');
+
+      // Same path as production: index.ts wraps the response with addMinimalSecurityHeaders
+      const cookies = addMinimalSecurityHeaders(raw).headers.getSetCookie();
+      expect(cookies).toHaveLength(2);
+      expect(cookies[0]).toMatch(/^auth_token=[^;]+; HttpOnly; Secure; SameSite=Lax; Max-Age=3600; Path=\/$/);
+      expect(cookies[1]).toBe('oauth_bind=; HttpOnly; SameSite=Lax; Max-Age=0; Path=/oauth/callback; Secure');
+    });
+
+    it('on a failed login: no session cookie, but the binding cookie is still expired', async () => {
+      mockValidateIDToken.mockRejectedValue(new Error('Nonce mismatch'));
+      global.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ access_token: 'a', id_token: 'id' })
+      }) as any;
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const response = await handleOAuthCallback(new Request(
+        'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state',
+        { headers: { Cookie: 'oauth_bind=test-binding' } }
+      ), mockEnv);
+
+      expect(response.headers.getSetCookie()).toEqual(['oauth_bind=; HttpOnly; SameSite=Lax; Max-Age=0; Path=/oauth/callback; Secure']);
+      errSpy.mockRestore();
+    });
+  });
+
+  describe('Binding cookie on the other outcomes', () => {
+    const cb = (query: string, cookie = 'oauth_bind=test-binding') =>
+      new Request(`https://db-card.moda.gov.tw/oauth/callback?${query}`, { headers: { Cookie: cookie } });
+
+    it('is expired when Google reports an error (after the binding was verified)', async () => {
+      const res = await handleOAuthCallback(cb('error=access_denied&state=valid-state'), mockEnv);
+      expect(res.headers.get('Location')).toContain('login=error');
+      expect(res.headers.getSetCookie()).toEqual(['oauth_bind=; HttpOnly; SameSite=Lax; Max-Age=0; Path=/oauth/callback; Secure']);
+    });
+
+    it('is expired when the authorization code is missing (400 response)', async () => {
+      const res = await handleOAuthCallback(cb('state=valid-state'), mockEnv);
+      expect(res.status).toBe(400);
+      expect(res.headers.getSetCookie()).toEqual(['oauth_bind=; HttpOnly; SameSite=Lax; Max-Age=0; Path=/oauth/callback; Secure']);
+    });
+
+    it('is left alone when the binding does not verify (it may belong to another flow)', async () => {
+      const res = await handleOAuthCallback(cb('code=c&state=valid-state', 'oauth_bind=someone-elses'), mockEnv);
+      expect(res.headers.get('Location')).toContain('state_mismatch');
+      expect(res.headers.getSetCookie()).toEqual([]);
+    });
+  });
+
+  describe('Browser binding (login CSRF protection)', () => {
+    const url = 'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state';
+
+    it('rejects a callback without the binding cookie', async () => {
+      global.fetch = vi.fn() as any;
+      const response = await handleOAuthCallback(new Request(url), mockEnv);
+
+      expect(response.status).toBe(302);
+      expect(response.headers.get('Location')).toContain('state_mismatch');
+      expect(response.headers.get('Set-Cookie')).toBeNull();
+      expect(global.fetch).not.toHaveBeenCalled(); // never reaches the Google token exchange
+    });
+
+    it('rejects a callback whose binding cookie does not match the state', async () => {
+      global.fetch = vi.fn() as any;
+      const response = await handleOAuthCallback(
+        new Request(url, { headers: { Cookie: 'oauth_bind=attacker-token' } }),
+        mockEnv
+      );
+
+      expect(response.headers.get('Location')).toContain('state_mismatch');
+      expect(global.fetch).not.toHaveBeenCalled();
     });
   });
 });

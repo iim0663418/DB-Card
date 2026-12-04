@@ -30,6 +30,7 @@ import { handleGetVCard } from './handlers/user/received-cards/vcard';
 import { handleShareCard } from './handlers/user/received-cards/share';
 import { handleUnshareCard } from './handlers/user/received-cards/unshare';
 import { handleListSharedCards } from './handlers/user/received-cards/list-shared';
+import { handleGetShareScope } from './handlers/user/share-scope';
 import { handleTriggerCron } from './handlers/admin/trigger-cron';
 import { handleGetOAuthUserInfo } from './handlers/user/oauth-user-info';
 import { handleConsentCheck, handleConsentAccept, handleConsentWithdraw, handleConsentRestore, handleConsentHistory, handleDataExport, handlePrivacyPolicyCurrent } from './handlers/consent';
@@ -37,6 +38,7 @@ import { handleOAuthCallback } from './handlers/oauth';
 import { handleOAuthInit } from './handlers/oauth-init';
 import { handleRISCEvent } from './handlers/risc';
 import { handleManifest } from './handlers/manifest';
+import { handleCsrfToken } from './handlers/csrf-token';
 import { handleProtectedResourceMetadata, handleAuthorizationServerMetadata, mcpUnauthorizedResponse } from './handlers/mcp/oauth-metadata';
 import { handleMcp } from './handlers/mcp/handler';
 import { handleMcpRegister } from './handlers/mcp/oauth-register';
@@ -47,89 +49,7 @@ import { initAllowedOrigins } from './utils/response';
 import { checkRateLimit } from './middleware/rate-limit';
 import { verifySetupToken } from './middleware/auth';
 import { csrfMiddleware } from './middleware/csrf';
-
-/**
- * Generate cryptographic nonce for CSP
- */
-function generateNonce(): string {
-  const array = new Uint8Array(16);
-  crypto.getRandomValues(array);
-  return btoa(String.fromCharCode(...array));
-}
-
-/**
- * Add security headers to HTML responses
- * Includes CSP, X-Content-Type-Options, X-Frame-Options, etc.
- */
-function addSecurityHeaders(response: Response, nonce: string): Response {
-  const headers = new Headers(response.headers);
-
-  // Content Security Policy (with nonce for scripts, unsafe-inline for styles due to static HTML)
-  headers.set('Content-Security-Policy',
-    "default-src 'self'; " +
-    `script-src 'self' 'nonce-${nonce}' cdn.tailwindcss.com cdn.jsdelivr.net static.cloudflareinsights.com; ` +
-    "style-src 'self' 'unsafe-inline' fonts.googleapis.com cdn.tailwindcss.com; " +
-    "font-src 'self' fonts.gstatic.com; " +
-    "img-src 'self' data: https://cdn.jsdelivr.net https://static.cloudflareinsights.com https://*.googleusercontent.com https://*.r2.cloudflarestorage.com https://www.gstatic.com; " +
-    "connect-src 'self' https://oauth2.googleapis.com https://www.googleapis.com accounts.google.com cloudflareinsights.com; " +
-    "object-src 'none'; " +
-    "base-uri 'self'; " +
-    "form-action 'self'; " +
-    "frame-ancestors 'none'"
-  );
-
-  // Additional security headers
-  headers.set('X-Content-Type-Options', 'nosniff');
-  headers.set('X-Frame-Options', 'DENY');
-  headers.set('X-XSS-Protection', '1; mode=block');
-  headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  
-  // HSTS (Strict-Transport-Security) - Force HTTPS for 1 year
-  headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains; preload');
-  
-  // Permissions Policy - Disable unnecessary browser features
-  headers.set('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
-  
-  // Spectre vulnerability mitigation
-  headers.set('Cross-Origin-Embedder-Policy', 'require-corp');
-  headers.set('Cross-Origin-Opener-Policy', 'same-origin');
-  headers.set('Cross-Origin-Resource-Policy', 'same-origin');
-
-  // IMPORTANT: Preserve Set-Cookie header from original response
-  const setCookie = response.headers.get('Set-Cookie');
-  if (setCookie) {
-    headers.set('Set-Cookie', setCookie);
-  }
-
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers
-  });
-}
-
-/**
- * Add minimal security headers to non-HTML responses
- * Includes only Permissions-Policy header required by OWASP ZAP
- */
-function addMinimalSecurityHeaders(response: Response): Response {
-  const headers = new Headers(response.headers);
-
-  // Permissions Policy - Required for all responses
-  headers.set('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
-
-  // IMPORTANT: Preserve Set-Cookie header from original response
-  const setCookie = response.headers.get('Set-Cookie');
-  if (setCookie) {
-    headers.set('Set-Cookie', setCookie);
-  }
-
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers
-  });
-}
+import { generateNonce, addSecurityHeaders, addMinimalSecurityHeaders } from './utils/security-headers';
 
 /**
  * Get CORS allowed origins based on environment
@@ -358,6 +278,11 @@ export default {
       return addMinimalSecurityHeaders(await handleRead(request, env, ctx));
     }
 
+    // GET /api/csrf-token - Re-obtain CSRF token for the current session
+    if (url.pathname === '/api/csrf-token' && request.method === 'GET') {
+      return addMinimalSecurityHeaders(await handleCsrfToken(request, env));
+    }
+
     // CSRF Protection for Admin/User APIs
     // Skip CSRF check for login endpoints and public endpoints
     const isLoginEndpoint = url.pathname === '/api/admin/login' ||
@@ -375,7 +300,7 @@ export default {
                             url.pathname.startsWith('/mcp');
 
     if (!isLoginEndpoint && !isPublicEndpoint &&
-        (request.method === 'POST' || request.method === 'PUT' || request.method === 'DELETE')) {
+        (request.method === 'POST' || request.method === 'PUT' || request.method === 'PATCH' || request.method === 'DELETE')) {
       const csrfCheck = await csrfMiddleware(request, env);
       if (csrfCheck) {
         return csrfCheck;
@@ -472,6 +397,11 @@ export default {
     // DELETE /api/user/received-cards/:uuid/share - Unshare card from recipient
     if (url.pathname.match(/^\/api\/user\/received-cards\/[^/]+\/share$/) && request.method === 'DELETE') {
       return addMinimalSecurityHeaders(await handleUnshareCard(request, env));
+    }
+
+    // GET /api/user/share-scope - Can the caller share cards? (drives the share toggle in the UI)
+    if (url.pathname === '/api/user/share-scope' && request.method === 'GET') {
+      return addMinimalSecurityHeaders(await handleGetShareScope(request, env));
     }
 
     // GET /api/user/shared-cards - List cards shared with me
@@ -782,37 +712,63 @@ export default {
 
   async scheduled(_event: ScheduledEvent, env: Env, _ctx: ExecutionContext): Promise<void> {
     // Single Cron: 02:00 台灣時間 - All Tasks
-    
+    // 每個任務各自隔離：單一任務失敗只記錄，不中斷後續任務（尤其是清理任務）
+    const runTask = async (name: string, fn: () => Promise<unknown>): Promise<void> => {
+      try {
+        await fn();
+      } catch (error) {
+        console.error(`[Cron] Task failed: ${name}`, error instanceof Error ? error.message : String(error));
+      }
+    };
+
     // Phase 1: Auto-tag Cards (Simple Version - Unified Path)
     console.log('[Cron] Phase 1: Auto-tag Cards');
-    const { autoTagCards } = await import('./cron/auto-tag-cards');
-    await autoTagCards(env);
+    await runTask('auto-tag-cards', async () => {
+      const { autoTagCards } = await import('./cron/auto-tag-cards');
+      await autoTagCards(env);
+    });
 
     // Phase 2: Vectorize & Other Sync Tasks
     console.log('[Cron] Phase 2: Vectorize & Sync');
-    const { syncCardEmbeddings } = await import('./cron/sync-card-embeddings');
-    await syncCardEmbeddings(env);
-
-    const { deduplicateCards } = await import('./cron/deduplicate-cards');
-    await deduplicateCards(env);
+    await runTask('sync-card-embeddings', async () => {
+      const { syncCardEmbeddings } = await import('./cron/sync-card-embeddings');
+      await syncCardEmbeddings(env);
+    });
+    await runTask('deduplicate-cards', async () => {
+      const { deduplicateCards } = await import('./cron/deduplicate-cards');
+      await deduplicateCards(env);
+    });
 
     // Phase 3: Cleanup Tasks
     console.log('[Cron] Phase 3: Cleanup');
-    const { handleScheduledCleanup } = await import('./scheduled-cleanup');
-    const { handleScheduledLogRotation } = await import('./scheduled-log-rotation');
-    const { handleScheduledKVCleanup } = await import('./scheduled-kv-cleanup');
-    const { cleanupSoftDeletedAssets } = await import('./handlers/scheduled/asset-cleanup');
-    const { cleanupTempUploads } = await import('./cron/cleanup-temp-uploads');
-    const { cleanupReceivedCards } = await import('./cron/cleanup-received-cards');
-    const { cleanupClickEvents } = await import('./cron/cleanup-click-events');
-
-    await handleScheduledCleanup(env);
-    await handleScheduledLogRotation(env);
-    await handleScheduledKVCleanup(env);
-    await cleanupSoftDeletedAssets(env);
-    await cleanupTempUploads(env);
-    await cleanupReceivedCards(env);
-    await cleanupClickEvents(env);
+    await runTask('scheduled-cleanup', async () => {
+      const { handleScheduledCleanup } = await import('./scheduled-cleanup');
+      await handleScheduledCleanup(env);
+    });
+    await runTask('log-rotation', async () => {
+      const { handleScheduledLogRotation } = await import('./scheduled-log-rotation');
+      await handleScheduledLogRotation(env);
+    });
+    await runTask('kv-cleanup', async () => {
+      const { handleScheduledKVCleanup } = await import('./scheduled-kv-cleanup');
+      await handleScheduledKVCleanup(env);
+    });
+    await runTask('asset-cleanup', async () => {
+      const { cleanupSoftDeletedAssets } = await import('./handlers/scheduled/asset-cleanup');
+      await cleanupSoftDeletedAssets(env);
+    });
+    await runTask('temp-uploads-cleanup', async () => {
+      const { cleanupTempUploads } = await import('./cron/cleanup-temp-uploads');
+      await cleanupTempUploads(env);
+    });
+    await runTask('received-cards-cleanup', async () => {
+      const { cleanupReceivedCards } = await import('./cron/cleanup-received-cards');
+      await cleanupReceivedCards(env);
+    });
+    await runTask('click-events-cleanup', async () => {
+      const { cleanupClickEvents } = await import('./cron/cleanup-click-events');
+      await cleanupClickEvents(env);
+    });
   }
 };
 

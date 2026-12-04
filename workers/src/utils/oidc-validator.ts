@@ -36,10 +36,8 @@ export interface GoogleIDTokenPayload {
  * - Scenario 4: ❌ Reject expired token
  * - Scenario 5: ❌ Reject invalid signature
  *
- * BDD Scenarios (Phase 2 - Nonce):
- * - Scenario 2: ✅ Validate valid nonce and consume
- * - Scenario 3: ❌ Reject invalid nonce
- * - Scenario 4: ⚠️ Warn if nonce missing (backward compatible)
+ * Nonce: required and compared to the nonce stored with the OAuth state; one-time use.
+ * Email: email_verified must be true.
  *
  * @param idToken - JWT ID Token from Google OAuth
  * @param env - Cloudflare Workers environment
@@ -48,7 +46,8 @@ export interface GoogleIDTokenPayload {
  */
 export async function validateIDToken(
   idToken: string,
-  env: Env
+  env: Env,
+  expectedNonce: string | undefined
 ): Promise<GoogleIDTokenPayload> {
   try {
     // Get JWKS from cache or fetch from Google
@@ -85,14 +84,23 @@ export async function validateIDToken(
       throw new Error('Invalid issued at time');
     }
 
-    // Phase 2: Validate nonce (anti-replay protection)
+    // Nonce (anti-replay): required, must equal the nonce bound to this login's state,
+    // and is consumed (one-time use). Fail closed if either side is missing.
     const nonce = payload.nonce as string | undefined;
-    if (nonce) {
-      // Scenario 2 & 3: Validate and consume nonce (one-time use)
-      await validateAndConsumeOAuthNonce(nonce, env);
-    } else {
-      // Scenario 4: Backward compatible - warn if nonce missing
-      console.warn('ID Token missing nonce claim (backward compatible mode)');
+    if (!expectedNonce) {
+      throw new Error('Missing expected nonce');
+    }
+    if (!nonce) {
+      throw new Error('Missing nonce');
+    }
+    if (nonce !== expectedNonce) {
+      throw new Error('Nonce mismatch');
+    }
+    await validateAndConsumeOAuthNonce(nonce, env);
+
+    // Only verified emails may be matched against the allowlist
+    if (payload.email_verified !== true) {
+      throw new Error('Email not verified');
     }
 
     // Extract and return claims

@@ -6,6 +6,7 @@ import { isUserDisabled } from '../../utils/user-security';
 
 const MCP_AUTH_CODE_PREFIX = 'mcp_auth_code:';
 const MCP_REFRESH_PREFIX = 'mcp_refresh:';
+const MCP_FAMILY_REVOKED_PREFIX = 'mcp_family_revoked:';
 const REFRESH_TOKEN_TTL = 2592000; // 30 days
 const TOKEN_RL_WINDOW = 60_000; // 60 seconds in ms
 const TOKEN_RL_LIMIT = 10;
@@ -20,6 +21,8 @@ interface AuthCodeData {
 }
 
 interface RefreshTokenData {
+  /** Rotation chain id; reuse of any consumed token revokes the whole family. Absent on pre-existing tokens. */
+  family_id?: string;
   client_id: string;
   email: string;
   scope: string;
@@ -33,6 +36,24 @@ function tokenError(error: string, description?: string): Response {
     status: 400,
     headers: { 'Content-Type': 'application/json' },
   });
+}
+
+function temporarilyUnavailable(): Response {
+  return new Response(JSON.stringify({ error: 'server_error', error_description: 'Temporarily unavailable' }), {
+    status: 503,
+    headers: { 'Content-Type': 'application/json', 'Retry-After': '5' },
+  });
+}
+
+/**
+ * Atomically claim a single-use credential (auth code / refresh token).
+ * KV get-then-delete is racy: two concurrent requests can both pass. The Durable Object
+ * serializes the claim so exactly one caller wins. Throws if the DO is unreachable
+ * (callers fail closed).
+ */
+async function claimOnce(env: Env, key: string, ttlSeconds: number): Promise<boolean> {
+  const stub = env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName('mcp_refresh_consume'));
+  return await (stub as any).consumeOnce(key, ttlSeconds);
 }
 
 async function issueAccessToken(email: string, resource: string, scope: string, env: Env): Promise<string> {
@@ -107,6 +128,14 @@ export async function handleMcpToken(request: Request, env: Env, ctx: ExecutionC
 
     const raw = await env.KV.get(`${MCP_AUTH_CODE_PREFIX}${code}`);
     if (!raw) return failToken('invalid_grant');
+
+    // Atomic single-use claim: a code redeemed twice concurrently must yield tokens only once
+    try {
+      if (!(await claimOnce(env, `code:${code}`, 600))) return failToken('invalid_grant');
+    } catch (e) {
+      console.error('[MCP code consume error]', e);
+      return temporarilyUnavailable();
+    }
     await env.KV.delete(`${MCP_AUTH_CODE_PREFIX}${code}`);
 
     const data = JSON.parse(raw) as AuthCodeData;
@@ -122,6 +151,7 @@ export async function handleMcpToken(request: Request, env: Env, ctx: ExecutionC
 
     const accessToken = await issueAccessToken(data.email, effectiveResource, data.scope, env);
     const refreshToken = await issueRefreshToken({
+      family_id: crypto.randomUUID(),
       client_id: data.client_id,
       email: data.email,
       scope: data.scope,
@@ -151,17 +181,39 @@ export async function handleMcpToken(request: Request, env: Env, ctx: ExecutionC
     if (!raw) return failToken('invalid_grant');
 
     const data = JSON.parse(raw) as RefreshTokenData;
+    // Tokens issued before families existed become the root of their own family
+    const familyId = data.family_id ?? refreshToken;
 
     // Validate before consuming — don't burn the token on a fixable client error
     if (data.client_id !== clientId) return failToken('invalid_grant');
     if (resource && resource !== data.resource) return failToken('invalid_target', 'resource mismatch');
     if (await isUserDisabled(env.DB, data.email)) return failToken('invalid_grant');
 
-    // Consume refresh token (one-time use, rotate)
-    await env.KV.delete(`${MCP_REFRESH_PREFIX}${refreshToken}`);
+    // A family is revoked once any of its tokens was replayed
+    if (await env.KV.get(`${MCP_FAMILY_REVOKED_PREFIX}${familyId}`)) return failToken('invalid_grant');
 
+    // Atomic single-use claim (see claimOnce)
+    let claimed: boolean;
+    try {
+      claimed = await claimOnce(env, `refresh:${refreshToken}`, REFRESH_TOKEN_TTL);
+    } catch (e) {
+      console.error('[MCP refresh consume error]', e);
+      return temporarilyUnavailable();
+    }
+
+    if (!claimed) {
+      // Already used: either a concurrent duplicate or a replay of a stolen token. Revoke the family.
+      await env.KV.put(`${MCP_FAMILY_REVOKED_PREFIX}${familyId}`, '1', { expirationTtl: REFRESH_TOKEN_TTL });
+      ctx.waitUntil(env.DB.prepare(`INSERT INTO audit_logs (event_type, user_agent, ip_address, timestamp, details) VALUES (?, ?, ?, ?, ?)`)
+        .bind('mcp_refresh_reuse_detected', ua, anonIp, Date.now(), JSON.stringify({ email: data.email, client_id: data.client_id })).run().catch(() => {}));
+      return failToken('invalid_grant');
+    }
+
+    // The record is intentionally kept (it expires on its own) so that a later replay of this
+    // token is recognised as reuse instead of looking like an unknown token.
     const accessToken = await issueAccessToken(data.email, data.resource, data.scope, env);
     const newRefreshToken = await issueRefreshToken({
+      family_id: familyId,
       client_id: data.client_id,
       email: data.email,
       scope: data.scope,

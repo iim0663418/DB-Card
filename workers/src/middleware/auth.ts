@@ -2,6 +2,7 @@
 // Provides timing-safe token verification for admin endpoints
 
 import type { Env } from '../types';
+import { getClientIP, rateLimitKeyForIp } from '../utils/ip';
 
 /**
  * Verify SETUP_TOKEN from Cookie (preferred) or Authorization header (fallback)
@@ -54,6 +55,7 @@ export async function verifySetupToken(request: Request, env: Env): Promise<stri
       // Fallback: Check if cookie value equals SETUP_TOKEN (backward compatibility)
       const isValid = timingSafeEqual(tokenFromCookie, expectedToken);
       if (isValid) {
+        if (await isRawTokenDisabled(env)) return null;
         return '__setup_token__'; // No specific email for raw token auth
       }
     }
@@ -65,14 +67,78 @@ export async function verifySetupToken(request: Request, env: Env): Promise<stri
     const parts = authHeader.split(' ');
     if (parts.length === 2 && parts[0] === 'Bearer') {
       const providedToken = parts[1];
+      const ip = rateLimitKeyForIp(getClientIP(request));
+
       const isValid = timingSafeEqual(providedToken, expectedToken);
+
+      // Brute-force protection. The limiter gates and records in ONE atomic call, so a burst of
+      // concurrent guesses cannot all slip past a check made before any failure was recorded.
+      // A blocked IP is refused even when the token is correct.
+      if (await isBearerBlocked(env, ip, isValid)) {
+        console.warn('[Auth] Bearer SETUP_TOKEN attempts blocked (too many failures)');
+        return null;
+      }
+
       if (isValid) {
+        if (await isRawTokenDisabled(env)) return null;
         return '__setup_token__';
       }
     }
   }
 
   return null;
+}
+
+// Failed Bearer SETUP_TOKEN attempts per client (same budget as the admin login: 5 per 15 minutes).
+// A client is an IPv4 address or an IPv6 /64. Counted in a Durable Object so concurrent guesses
+// cannot race past the limit.
+const BEARER_FAIL_DIMENSION = 'admin_bearer_fail';
+const BEARER_FAIL_WINDOW_MS = 15 * 60 * 1000;
+const BEARER_FAIL_LIMIT = 5;
+
+/**
+ * Gates this attempt and records it if it failed, atomically (see RateLimiterDO.recordAttempt).
+ * Returns true when the caller is blocked.
+ * The limiter fails open: if the Durable Object is unreachable the comparison result stands
+ * (availability over lockout).
+ */
+async function isBearerBlocked(env: Env, ip: string, succeeded: boolean): Promise<boolean> {
+  try {
+    const stub = env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(`${BEARER_FAIL_DIMENSION}:${ip}`));
+    const result = await (stub as any).recordAttempt(
+      BEARER_FAIL_DIMENSION, ip, BEARER_FAIL_WINDOW_MS, BEARER_FAIL_LIMIT, succeeded
+    );
+    return Boolean(result.blocked);
+  } catch (error) {
+    console.error('[Auth] Bearer rate limit unavailable (fail-open):', error);
+    return false;
+  }
+}
+
+/**
+ * The raw SETUP_TOKEN (Bearer header / raw cookie) carries no admin identity, so it cannot be
+ * attributed to a specific admin. Once any active admin has enabled Passkey, the raw token must
+ * stop working as a standalone credential (otherwise it bypasses Passkey enforcement).
+ * Admins then authenticate only through sessions (Passkey login, or email+token login for
+ * admins that have not enabled Passkey yet).
+ *
+ * Fails closed: if the check itself errors, the raw token is rejected.
+ * Recovery: `wrangler d1 execute ... "UPDATE admin_users SET passkey_enabled = 0 WHERE username = '...'"`.
+ */
+async function isRawTokenDisabled(env: Env): Promise<boolean> {
+  try {
+    const row = await env.DB.prepare(
+      'SELECT 1 AS found FROM admin_users WHERE is_active = 1 AND passkey_enabled = 1 LIMIT 1'
+    ).first<{ found: number }>();
+    if (row) {
+      console.warn('[Auth] Raw SETUP_TOKEN rejected: Passkey is enabled for at least one admin');
+      return true;
+    }
+    return false;
+  } catch (error) {
+    console.error('[Auth] Passkey enforcement check failed, rejecting raw SETUP_TOKEN:', error);
+    return true;
+  }
 }
 
 /**

@@ -14,6 +14,8 @@
  * - throw: Throw error to caller
  */
 
+const CSRF_ERROR_CODES = new Set(['CSRF_INVALID', 'CSRF_TOKEN_INVALID', 'CSRF_TOKEN_MISSING']);
+
 export const ErrorPolicy = {
   /**
    * Handle error and return structured action
@@ -76,10 +78,11 @@ export const ErrorPolicy = {
    * Handle 403 Forbidden (multiple scenarios)
    */
   async handle403(errorData, context, method) {
-    const { code } = errorData;
+    // Server codes are lowercase snake_case (e.g. csrf_token_invalid); compare case-insensitively
+    const code = String(errorData.code || '').toUpperCase();
 
     // Scenario 1: WebView blocking (OAuth only)
-    if (context === 'oauth' || code === 'WEBVIEW_BLOCKED') {
+    if (context === 'oauth' || code === 'WEBVIEW_BLOCKED' || code === 'WEBVIEW_NOT_ALLOWED') {
       return {
         action: 'modal',
         modalType: 'webview-error',
@@ -88,7 +91,7 @@ export const ErrorPolicy = {
     }
 
     // Scenario 2: CSRF token invalid (POST/PUT/PATCH/DELETE only)
-    if (code === 'CSRF_INVALID' && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+    if (CSRF_ERROR_CODES.has(code) && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
       const refreshed = await this.refreshCSRFToken();
       if (refreshed) {
         return {
@@ -137,10 +140,13 @@ export const ErrorPolicy = {
         credentials: 'include'
       });
       if (response.ok) {
-        const data = await response.json();
-        sessionStorage.setItem('csrfToken', data.token);
-        console.log('[CSRF] Token refreshed successfully');
-        return true;
+        const body = await response.json();
+        const token = body?.data?.token ?? body?.token;
+        if (token) {
+          sessionStorage.setItem('csrfToken', token);
+          console.log('[CSRF] Token refreshed successfully');
+          return true;
+        }
       }
     } catch (error) {
       console.error('[CSRF] Refresh failed:', error);

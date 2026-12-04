@@ -1,7 +1,8 @@
 import type { Env } from '../types';
 import { SignJWT } from 'jose';
 import { generateCsrfToken, storeCsrfToken } from '../utils/csrf';
-import { getAndConsumeOAuthState } from '../utils/oauth-state';
+import { getAndConsumeOAuthState, type OAuthStateData } from '../utils/oauth-state';
+import { verifyOAuthBinding, withBindingCleared } from '../utils/oauth-binding';
 import { validateIDToken } from '../utils/oidc-validator';
 import { isUserDisabled } from '../utils/user-security';
 import { addOAuthSessionForUser } from '../utils/oauth-session-index';
@@ -28,8 +29,6 @@ export async function handleOAuthCallback(
   env: Env
 ): Promise<Response> {
   const url = new URL(request.url);
-  const code = url.searchParams.get('code');
-  const error = url.searchParams.get('error');
   const state = url.searchParams.get('state');
 
   // ✅ BDD Scenario 5, 6: OAuth State Parameter Validation (CSRF Protection)
@@ -44,6 +43,26 @@ export async function handleOAuthCallback(
     // Safari BFCache or expired state — redirect to login instead of raw 403
     return Response.redirect(`${origin}/user-portal.html?login=error&error=session_expired`, 302);
   }
+
+  // Login CSRF protection: the callback must come from the browser that started the flow
+  if (!(await verifyOAuthBinding(request, stateData.bindingHash))) {
+    console.warn('[OAuth] State/browser binding mismatch');
+    return Response.redirect(`${origin}/user-portal.html?login=error&error=state_mismatch`, 302);
+  }
+
+  // From here on the binding is verified and consumed: expire the cookie whatever the outcome
+  const response = await completeOAuthCallback(request, env, url, stateData);
+  return withBindingCleared(response, request.url, '/oauth/callback');
+}
+
+async function completeOAuthCallback(
+  request: Request,
+  env: Env,
+  url: URL,
+  stateData: OAuthStateData
+): Promise<Response> {
+  const code = url.searchParams.get('code');
+  const error = url.searchParams.get('error');
 
   // Extract code_verifier from state data for PKCE
   const codeVerifier = stateData.codeVerifier;
@@ -106,31 +125,21 @@ export async function handleOAuthCallback(
 
     const tokens = await tokenResponse.json() as any;
 
-    // ✅ BDD Scenario 10, 11: ID Token Validation with UserInfo API Fallback
+    // ID Token is authoritative when present. A present-but-invalid ID token must NOT
+    // fall back to the UserInfo API (that would bypass nonce / signature checks).
     let userInfo: any;
 
     if (tokens.id_token) {
-      // ✅ Scenario 10: Priority path - Use ID Token validation
-      try {
-        const idTokenPayload = await validateIDToken(tokens.id_token, env);
-        userInfo = {
-          email: idTokenPayload.email,
-          name: idTokenPayload.name,
-          picture: idTokenPayload.picture
-        };
-        console.log('ID Token validation successful');
-      } catch (error) {
-        console.error('ID Token validation failed, falling back to UserInfo API:', error);
-        // Fall through to UserInfo API
-        userInfo = null;
-      }
+      const idTokenPayload = await validateIDToken(tokens.id_token, env, stateData.nonce);
+      userInfo = {
+        email: idTokenPayload.email,
+        name: idTokenPayload.name,
+        picture: idTokenPayload.picture
+      };
+      console.log('ID Token validation successful');
     } else {
-      // ⚠️ Scenario 11: Backward compatibility - ID Token not found
+      // Backward compatibility: no ID Token returned -> UserInfo API (code was exchanged directly with PKCE)
       console.warn('ID Token not found, falling back to UserInfo API');
-    }
-
-    // Fallback to UserInfo API if ID Token validation failed or not present
-    if (!userInfo) {
       const userInfoResponse = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
         headers: { Authorization: `Bearer ${tokens.access_token}` }
       });
@@ -140,6 +149,9 @@ export async function handleOAuthCallback(
       }
 
       userInfo = await userInfoResponse.json() as any;
+      if (userInfo.verified_email !== true) {
+        return Response.redirect(`${url.origin}/user-portal.html?login=error&error=email_not_verified`, 302);
+      }
     }
 
     // ⚠️ SECURITY: Validate email allowlist (database-driven, no hardcoded values)
@@ -157,10 +169,10 @@ export async function handleOAuthCallback(
     // Check email_allowlist for both domain and individual email entries
     const allowlistResult = await env.DB.prepare(`
       SELECT 1 FROM email_allowlist
-      WHERE (type = 'domain' AND domain = ?)
-         OR (type = 'email' AND domain = ?)
+      WHERE (type = 'domain' AND LOWER(domain) = ?)
+         OR (type = 'email' AND LOWER(domain) = ?)
       LIMIT 1
-    `).bind(domain, email).first<{ 1: number }>();
+    `).bind(domain.toLowerCase(), email.toLowerCase()).first<{ 1: number }>();
 
     if (!allowlistResult) {
       return Response.redirect(`${url.origin}/user-portal.html?login=error&error=unauthorized_domain`, 302);
@@ -228,22 +240,19 @@ export async function handleOAuthCallback(
     // DET-001: sessionId is delivered only via the HttpOnly Set-Cookie below,
     // never in the URL (avoids browser history / Referer / access-log leakage).
     const redirectUrl = `${url.origin}/user-portal.html?login=success`;
-    const response = new Response(null, {
-      status: 302,
-      headers: {
-        'Location': redirectUrl,
-        'Set-Cookie': `auth_token=${sessionId}; HttpOnly; Secure; SameSite=Lax; Max-Age=3600; Path=/`,
-        'Cache-Control': 'no-store, no-cache, must-revalidate'
-      }
+    const headers = new Headers({
+      'Location': redirectUrl,
+      'Cache-Control': 'no-store, no-cache, must-revalidate'
     });
+    headers.append('Set-Cookie', `auth_token=${sessionId}; HttpOnly; Secure; SameSite=Lax; Max-Age=3600; Path=/`);
 
-    return response;
+    return new Response(null, { status: 302, headers });
   } catch (error) {
     console.error('[OAuth Callback Error]', {
       error: error instanceof Error ? error.message : String(error),
       stack: error instanceof Error ? error.stack : undefined,
       code: code?.substring(0, 20) + '...',
-      state: state?.substring(0, 20) + '...',
+      state: url.searchParams.get('state')?.substring(0, 20) + '...',
       hasCodeVerifier: !!codeVerifier
     });
 

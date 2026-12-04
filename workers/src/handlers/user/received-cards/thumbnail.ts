@@ -4,6 +4,8 @@
 import type { Env } from '../../../types';
 import { verifyOAuth } from '../../../middleware/oauth';
 import { errorResponse } from '../../../utils/response';
+import { CARD_IMAGE_CACHE_CONTROL } from '../../../utils/card-image-cache';
+import { getShareScopeDomain, ownerInScopeSql } from '../../../utils/share-scope';
 
 /**
  * Handle GET /api/user/received-cards/:uuid/thumbnail
@@ -21,6 +23,9 @@ export async function handleGetThumbnail(
     }
     const user = userResult;
 
+    // Shared cards are only reachable from within the caller's own domain scope
+    const scopeDomain = await getShareScopeDomain(env.DB, user.email);
+
     // 2. Fetch card from database (with tenant isolation)
     const card = await env.DB.prepare(`
       SELECT thumbnail_url
@@ -30,10 +35,11 @@ export async function handleGetThumbnail(
           user_email = ?
           OR EXISTS (
             SELECT 1 FROM shared_cards WHERE card_uuid = ? AND owner_email != ?
+              AND ${ownerInScopeSql('owner_email')}
           )
         )
     `)
-      .bind(uuid, user.email, uuid, user.email)
+      .bind(uuid, user.email, uuid, user.email, scopeDomain)
       .first();
 
     if (!card) {
@@ -57,8 +63,9 @@ export async function handleGetThumbnail(
       status: 200,
       headers: {
         'Content-Type': 'image/jpeg',
-        'Cache-Control': 'public, max-age=31536000, immutable', // 1 year
-        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': CARD_IMAGE_CACHE_CONTROL,
+        // No CORS header: the app loads these same-origin via <img>, and a wildcard would let any
+        // site embed/read an authenticated resource response if cookies ever became cross-site.
       },
     });
   } catch (error) {

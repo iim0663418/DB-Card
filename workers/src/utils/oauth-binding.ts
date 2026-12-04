@@ -8,7 +8,7 @@
  *   - at callback: the cookie must hash to the value stored in the state
  *
  * The cookie is SameSite=Lax so it is still sent on the top-level GET navigation back
- * from Google, scoped to the callback path, and cleared once the login succeeds.
+ * from Google, scoped to the callback path, and cleared as soon as the callback has verified it.
  */
 
 export const OAUTH_BINDING_COOKIE = 'oauth_bind';
@@ -55,6 +55,17 @@ export function buildClearBindingCookie(requestUrl: string, callbackPath: string
     `Path=${callbackPath}`,
     ...(isLocalhost ? [] : ['Secure'])
   ].join('; ');
+}
+
+/**
+ * Copy of `response` that also expires the binding cookie. Used once the binding has been
+ * verified, whatever the outcome (success or failure), so the one-time cookie never lingers.
+ * Response.redirect() headers are immutable, hence the copy.
+ */
+export function withBindingCleared(response: Response, requestUrl: string, callbackPath: string): Response {
+  const headers = new Headers(response.headers);
+  headers.append('Set-Cookie', buildClearBindingCookie(requestUrl, callbackPath));
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
 function readCookie(request: Request, name: string): string | null {

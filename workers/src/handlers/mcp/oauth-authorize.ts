@@ -5,7 +5,7 @@ import { generateOAuthNonce, storeOAuthNonce } from '../../utils/oauth-nonce';
 import { validateIDToken } from '../../utils/oidc-validator';
 import { isUserDisabled } from '../../utils/user-security';
 import { resolveClientMetadata } from './oauth-client-metadata';
-import { createOAuthBinding, buildBindingCookie, buildClearBindingCookie, verifyOAuthBinding } from '../../utils/oauth-binding';
+import { createOAuthBinding, buildBindingCookie, verifyOAuthBinding, withBindingCleared } from '../../utils/oauth-binding';
 
 const MCP_AUTH_STATE_PREFIX = 'mcp_auth_state:';
 const MCP_AUTH_CODE_PREFIX = 'mcp_auth_code:';
@@ -184,6 +184,23 @@ export async function handleMcpCallback(request: Request, env: Env, ctx: Executi
     return new Response('Invalid or expired state', { status: 400 });
   }
 
+  // From here on the binding is verified and consumed: expire the cookie whatever the outcome
+  const response = await completeMcpCallback(request, env, ctx, state, googleCode, error, cbIp, cbUa);
+  return withBindingCleared(response, request.url, '/mcp/callback');
+}
+
+async function completeMcpCallback(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  state: McpAuthState,
+  googleCode: string | null,
+  error: string | null,
+  cbIp: string,
+  cbUa: string
+): Promise<Response> {
+  const { redirect_uri, client_state } = state;
+
   // Scenario 6: Google returned an error
   if (error) {
     ctx.waitUntil(env.DB.prepare(`INSERT INTO audit_logs (event_type, user_agent, ip_address, timestamp, details) VALUES (?, ?, ?, ?, ?)`)
@@ -293,15 +310,10 @@ export async function handleMcpCallback(request: Request, env: Env, ctx: Executi
     const issuer = env.CUSTOM_DOMAIN || env.WORKER_URL;
     dest.searchParams.set('iss', issuer);
 
-    // The one-time browser binding has done its job; expire it (same path/flags as when it was set).
     // The authorization code is in the URL, so keep the redirect out of any cache.
     return new Response(null, {
       status: 302,
-      headers: {
-        Location: dest.toString(),
-        'Set-Cookie': buildClearBindingCookie(request.url, '/mcp/callback'),
-        'Cache-Control': 'no-store',
-      },
+      headers: { Location: dest.toString(), 'Cache-Control': 'no-store' },
     });
 
   } catch (err) {

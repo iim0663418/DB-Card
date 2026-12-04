@@ -1,8 +1,8 @@
 import type { Env } from '../types';
 import { SignJWT } from 'jose';
 import { generateCsrfToken, storeCsrfToken } from '../utils/csrf';
-import { getAndConsumeOAuthState } from '../utils/oauth-state';
-import { verifyOAuthBinding, buildClearBindingCookie } from '../utils/oauth-binding';
+import { getAndConsumeOAuthState, type OAuthStateData } from '../utils/oauth-state';
+import { verifyOAuthBinding, withBindingCleared } from '../utils/oauth-binding';
 import { validateIDToken } from '../utils/oidc-validator';
 import { isUserDisabled } from '../utils/user-security';
 import { addOAuthSessionForUser } from '../utils/oauth-session-index';
@@ -29,8 +29,6 @@ export async function handleOAuthCallback(
   env: Env
 ): Promise<Response> {
   const url = new URL(request.url);
-  const code = url.searchParams.get('code');
-  const error = url.searchParams.get('error');
   const state = url.searchParams.get('state');
 
   // ✅ BDD Scenario 5, 6: OAuth State Parameter Validation (CSRF Protection)
@@ -51,6 +49,20 @@ export async function handleOAuthCallback(
     console.warn('[OAuth] State/browser binding mismatch');
     return Response.redirect(`${origin}/user-portal.html?login=error&error=state_mismatch`, 302);
   }
+
+  // From here on the binding is verified and consumed: expire the cookie whatever the outcome
+  const response = await completeOAuthCallback(request, env, url, stateData);
+  return withBindingCleared(response, request.url, '/oauth/callback');
+}
+
+async function completeOAuthCallback(
+  request: Request,
+  env: Env,
+  url: URL,
+  stateData: OAuthStateData
+): Promise<Response> {
+  const code = url.searchParams.get('code');
+  const error = url.searchParams.get('error');
 
   // Extract code_verifier from state data for PKCE
   const codeVerifier = stateData.codeVerifier;
@@ -233,8 +245,6 @@ export async function handleOAuthCallback(
       'Cache-Control': 'no-store, no-cache, must-revalidate'
     });
     headers.append('Set-Cookie', `auth_token=${sessionId}; HttpOnly; Secure; SameSite=Lax; Max-Age=3600; Path=/`);
-    // The one-time browser binding has done its job; expire it instead of leaving it for 10 minutes
-    headers.append('Set-Cookie', buildClearBindingCookie(request.url, '/oauth/callback'));
 
     return new Response(null, { status: 302, headers });
   } catch (error) {
@@ -242,7 +252,7 @@ export async function handleOAuthCallback(
       error: error instanceof Error ? error.message : String(error),
       stack: error instanceof Error ? error.stack : undefined,
       code: code?.substring(0, 20) + '...',
-      state: state?.substring(0, 20) + '...',
+      state: url.searchParams.get('state')?.substring(0, 20) + '...',
       hasCodeVerifier: !!codeVerifier
     });
 

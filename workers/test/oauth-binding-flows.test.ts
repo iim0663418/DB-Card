@@ -83,5 +83,9 @@ describe('MCP authorize/callback browser binding', () => {
     );
     expect(genuine.status).toBe(302);
     expect(genuine.headers.get('Location')).toContain('error=access_denied');
+    // A failed MCP login also expires the one-time binding cookie
+    expect(genuine.headers.getSetCookie()).toEqual([
+      'oauth_bind=; HttpOnly; SameSite=Lax; Max-Age=0; Path=/mcp/callback; Secure'
+    ]);
   });
 });

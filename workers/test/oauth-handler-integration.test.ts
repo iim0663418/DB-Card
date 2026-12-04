@@ -216,7 +216,8 @@ describe('Feature 3: OAuth Handler Integration', () => {
       expect(response.status).toBe(302);
       expect(response.headers.get('Location')).toContain('login=error');
       expect(response.headers.get('Location')).toContain('authentication_failed');
-      expect(response.headers.get('Set-Cookie')).toBeNull();
+      // No session is created, but the one-time binding cookie is still expired
+      expect(response.headers.getSetCookie()).toEqual(['oauth_bind=; HttpOnly; SameSite=Lax; Max-Age=0; Path=/oauth/callback; Secure']);
 
       consoleErrorSpy.mockRestore();
     });
@@ -238,7 +239,7 @@ describe('Feature 3: OAuth Handler Integration', () => {
 
       expect(response.status).toBe(302);
       expect(response.headers.get('Location')).toContain('email_not_verified');
-      expect(response.headers.get('Set-Cookie')).toBeNull();
+      expect(response.headers.getSetCookie()).toEqual(['oauth_bind=; HttpOnly; SameSite=Lax; Max-Age=0; Path=/oauth/callback; Secure']);
     });
 
     it('should maintain backward compatibility with existing flow', async () => {
@@ -296,7 +297,7 @@ describe('Feature 3: OAuth Handler Integration', () => {
       expect(cookies[1]).toBe('oauth_bind=; HttpOnly; SameSite=Lax; Max-Age=0; Path=/oauth/callback; Secure');
     });
 
-    it('does not clear (or set) any cookie when the login fails', async () => {
+    it('on a failed login: no session cookie, but the binding cookie is still expired', async () => {
       mockValidateIDToken.mockRejectedValue(new Error('Nonce mismatch'));
       global.fetch = vi.fn().mockResolvedValueOnce({
         ok: true,
@@ -309,8 +310,31 @@ describe('Feature 3: OAuth Handler Integration', () => {
         { headers: { Cookie: 'oauth_bind=test-binding' } }
       ), mockEnv);
 
-      expect(response.headers.getSetCookie()).toEqual([]);
+      expect(response.headers.getSetCookie()).toEqual(['oauth_bind=; HttpOnly; SameSite=Lax; Max-Age=0; Path=/oauth/callback; Secure']);
       errSpy.mockRestore();
+    });
+  });
+
+  describe('Binding cookie on the other outcomes', () => {
+    const cb = (query: string, cookie = 'oauth_bind=test-binding') =>
+      new Request(`https://db-card.moda.gov.tw/oauth/callback?${query}`, { headers: { Cookie: cookie } });
+
+    it('is expired when Google reports an error (after the binding was verified)', async () => {
+      const res = await handleOAuthCallback(cb('error=access_denied&state=valid-state'), mockEnv);
+      expect(res.headers.get('Location')).toContain('login=error');
+      expect(res.headers.getSetCookie()).toEqual(['oauth_bind=; HttpOnly; SameSite=Lax; Max-Age=0; Path=/oauth/callback; Secure']);
+    });
+
+    it('is expired when the authorization code is missing (400 response)', async () => {
+      const res = await handleOAuthCallback(cb('state=valid-state'), mockEnv);
+      expect(res.status).toBe(400);
+      expect(res.headers.getSetCookie()).toEqual(['oauth_bind=; HttpOnly; SameSite=Lax; Max-Age=0; Path=/oauth/callback; Secure']);
+    });
+
+    it('is left alone when the binding does not verify (it may belong to another flow)', async () => {
+      const res = await handleOAuthCallback(cb('code=c&state=valid-state', 'oauth_bind=someone-elses'), mockEnv);
+      expect(res.headers.get('Location')).toContain('state_mismatch');
+      expect(res.headers.getSetCookie()).toEqual([]);
     });
   });
 

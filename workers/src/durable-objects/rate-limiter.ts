@@ -82,24 +82,37 @@ export class RateLimiterDO extends DurableObject {
   }
 
   /**
-   * Check whether the limit is already reached WITHOUT recording a request (RPC method).
-   * Used to count only failures: peek before the work, checkAndIncrement after a failure.
+   * Atomically gate an attempt and record it if it failed (RPC method).
+   *
+   * Everything happens inside one serialized Durable Object call, so concurrent requests cannot
+   * all pass a check made before any failure is recorded (check-then-record would let a burst of
+   * guesses through). Order of events:
+   *   - limit already reached  -> blocked (a successful attempt is refused too)
+   *   - otherwise, if `succeeded` is false -> record one failure
+   * Successful attempts are never recorded, so legitimate bursts do not consume the budget.
+   * The caller must treat the attempt as valid only if it is not blocked AND `succeeded` is true.
    */
-  async peekRateLimit(
+  async recordAttempt(
     dimension: string,
     identifier: string,
     windowMs: number,
-    limit: number
-  ): Promise<{ allowed: boolean; retryAfter?: number }> {
+    limit: number,
+    succeeded: boolean
+  ): Promise<{ blocked: boolean; retryAfter?: number }> {
     const key = `${dimension}:${identifier}`;
     const now = Date.now();
     const state = await this.ctx.storage.get<RateLimitState>(key);
     const validRequests = (state?.requests || []).filter(t => t > now - windowMs);
 
     if (validRequests.length >= limit) {
-      return { allowed: false, retryAfter: Math.ceil((validRequests[0] + windowMs - now) / 1000) };
+      return { blocked: true, retryAfter: Math.ceil((validRequests[0] + windowMs - now) / 1000) };
     }
-    return { allowed: true };
+
+    if (!succeeded) {
+      validRequests.push(now);
+      await this.ctx.storage.put(key, { requests: validRequests });
+    }
+    return { blocked: false };
   }
 
   /**

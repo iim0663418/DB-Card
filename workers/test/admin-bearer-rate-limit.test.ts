@@ -58,6 +58,31 @@ describe('Bearer SETUP_TOKEN brute-force protection', () => {
     expect(await verifySetupToken(bearer(TOKEN, ip), env)).toBeNull();
   });
 
+  it('a burst of concurrent attempts is gated atomically: exactly 5 failures are recorded, the rest are blocked', async () => {
+    const stub = (workerEnv as any).RATE_LIMITER.get((workerEnv as any).RATE_LIMITER.idFromName(`burst-${crypto.randomUUID()}`));
+    const results = await Promise.all(
+      Array.from({ length: 60 }, () => stub.recordAttempt('admin_bearer_fail', 'x', 900_000, 5, false))
+    );
+    expect(results.filter(r => !r.blocked)).toHaveLength(5); // check-then-record would let all 60 through
+    expect(results.filter(r => r.blocked)).toHaveLength(55);
+  });
+
+  it('successful attempts are never recorded, even in a concurrent burst', async () => {
+    const stub = (workerEnv as any).RATE_LIMITER.get((workerEnv as any).RATE_LIMITER.idFromName(`ok-${crypto.randomUUID()}`));
+    const results = await Promise.all(
+      Array.from({ length: 40 }, () => stub.recordAttempt('admin_bearer_fail', 'x', 900_000, 5, true))
+    );
+    expect(results.every(r => !r.blocked)).toBe(true);
+  });
+
+  it('IPv6 clients share one budget per /64, so rotating addresses inside a prefix does not help', async () => {
+    const env = makeEnv(); const prefix = `2001:db8:${octet().toString(16)}:${octet().toString(16)}`;
+    for (let i = 0; i < 5; i++) await verifySetupToken(bearer(WRONG, `${prefix}::${i + 1}`), env);
+    expect(await verifySetupToken(bearer(TOKEN, `${prefix}:aaaa:bbbb:cccc:dddd`), env)).toBeNull();
+    // a different /64 is unaffected
+    expect(await verifySetupToken(bearer(TOKEN, `2001:db8:${octet().toString(16)}:ffff::1`), env)).toBe('__setup_token__');
+  });
+
   it('does not count or block session-cookie authentication', async () => {
     const env = makeEnv(); const ip = newIp();
     (env.KV as any).get = async (k: string) => (k === 'passkey_session:abc' ? 'admin@example.test' : null);
@@ -68,7 +93,7 @@ describe('Bearer SETUP_TOKEN brute-force protection', () => {
   });
 
   it('fails open (token still compared) when the limiter is unavailable', async () => {
-    const broken = { idFromName: () => ({}), get: () => ({ peekRateLimit: async () => { throw new Error('do down'); }, checkAndIncrement: async () => { throw new Error('do down'); } }) };
+    const broken = { idFromName: () => ({}), get: () => ({ recordAttempt: async () => { throw new Error('do down'); } }) };
     const env = makeEnv(broken); const ip = newIp();
     expect(await verifySetupToken(bearer(TOKEN, ip), env)).toBe('__setup_token__');
     expect(await verifySetupToken(bearer(WRONG, ip), env)).toBeNull();

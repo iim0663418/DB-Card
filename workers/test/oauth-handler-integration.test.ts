@@ -5,6 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { handleOAuthCallback } from '../src/handlers/oauth';
+import { addMinimalSecurityHeaders } from '../src/utils/security-headers';
 import type { Env } from '../src/types';
 
 // Mock oidc-validator at module level (Vitest 4 requires this for ESM in Workers pool)
@@ -271,6 +272,48 @@ describe('Feature 3: OAuth Handler Integration', () => {
       expect(response.headers.get('Location')).toContain('login=success');
     });
   });
+  describe('Browser binding cookie is cleared after a successful login', () => {
+    it('sets auth_token and expires oauth_bind as two separate cookies, even through the header wrapper', async () => {
+      mockValidateIDToken.mockResolvedValue({
+        email: 'user@moda.gov.tw', email_verified: true, name: 'T', picture: ''
+      });
+      global.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ access_token: 'a', id_token: 'id' })
+      }) as any;
+
+      const request = new Request(
+        'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state',
+        { headers: { Cookie: 'oauth_bind=test-binding' } }
+      );
+      const raw = await handleOAuthCallback(request, mockEnv);
+      expect(raw.headers.get('Location')).toContain('login=success');
+
+      // Same path as production: index.ts wraps the response with addMinimalSecurityHeaders
+      const cookies = addMinimalSecurityHeaders(raw).headers.getSetCookie();
+      expect(cookies).toHaveLength(2);
+      expect(cookies[0]).toMatch(/^auth_token=[^;]+; HttpOnly; Secure; SameSite=Lax; Max-Age=3600; Path=\/$/);
+      expect(cookies[1]).toBe('oauth_bind=; HttpOnly; SameSite=Lax; Max-Age=0; Path=/oauth/callback; Secure');
+    });
+
+    it('does not clear (or set) any cookie when the login fails', async () => {
+      mockValidateIDToken.mockRejectedValue(new Error('Nonce mismatch'));
+      global.fetch = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ access_token: 'a', id_token: 'id' })
+      }) as any;
+      const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      const response = await handleOAuthCallback(new Request(
+        'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state',
+        { headers: { Cookie: 'oauth_bind=test-binding' } }
+      ), mockEnv);
+
+      expect(response.headers.getSetCookie()).toEqual([]);
+      errSpy.mockRestore();
+    });
+  });
+
   describe('Browser binding (login CSRF protection)', () => {
     const url = 'https://db-card.moda.gov.tw/oauth/callback?code=test-code&state=valid-state';
 

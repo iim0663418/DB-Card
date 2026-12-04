@@ -2,7 +2,7 @@ import type { Env } from '../types';
 import { SignJWT } from 'jose';
 import { generateCsrfToken, storeCsrfToken } from '../utils/csrf';
 import { getAndConsumeOAuthState } from '../utils/oauth-state';
-import { verifyOAuthBinding } from '../utils/oauth-binding';
+import { verifyOAuthBinding, buildClearBindingCookie } from '../utils/oauth-binding';
 import { validateIDToken } from '../utils/oidc-validator';
 import { isUserDisabled } from '../utils/user-security';
 import { addOAuthSessionForUser } from '../utils/oauth-session-index';
@@ -228,16 +228,15 @@ export async function handleOAuthCallback(
     // DET-001: sessionId is delivered only via the HttpOnly Set-Cookie below,
     // never in the URL (avoids browser history / Referer / access-log leakage).
     const redirectUrl = `${url.origin}/user-portal.html?login=success`;
-    const response = new Response(null, {
-      status: 302,
-      headers: {
-        'Location': redirectUrl,
-        'Set-Cookie': `auth_token=${sessionId}; HttpOnly; Secure; SameSite=Lax; Max-Age=3600; Path=/`,
-        'Cache-Control': 'no-store, no-cache, must-revalidate'
-      }
+    const headers = new Headers({
+      'Location': redirectUrl,
+      'Cache-Control': 'no-store, no-cache, must-revalidate'
     });
+    headers.append('Set-Cookie', `auth_token=${sessionId}; HttpOnly; Secure; SameSite=Lax; Max-Age=3600; Path=/`);
+    // The one-time browser binding has done its job; expire it instead of leaving it for 10 minutes
+    headers.append('Set-Cookie', buildClearBindingCookie(request.url, '/oauth/callback'));
 
-    return response;
+    return new Response(null, { status: 302, headers });
   } catch (error) {
     console.error('[OAuth Callback Error]', {
       error: error instanceof Error ? error.message : String(error),

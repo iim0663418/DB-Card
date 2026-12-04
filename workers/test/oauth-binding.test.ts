@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createOAuthBinding, buildBindingCookie, verifyOAuthBinding } from '../src/utils/oauth-binding';
+import { createOAuthBinding, buildBindingCookie, buildClearBindingCookie, verifyOAuthBinding } from '../src/utils/oauth-binding';
 
 const req = (cookie?: string) => new Request('https://x.test/oauth/callback', { headers: cookie ? { Cookie: cookie } : {} });
 
@@ -35,5 +35,17 @@ describe('oauth-binding', () => {
     expect(prod).toContain('Path=/oauth/callback');
     expect(prod).toContain('Secure');
     expect(buildBindingCookie('tok', 'http://localhost:8787/api/oauth/init', '/oauth/callback')).not.toContain('Secure');
+  });
+
+  it('the clearing cookie targets exactly the cookie that was set (same name, path, flags)', () => {
+    for (const url of ['https://db-card.example/x', 'http://localhost:8787/x']) {
+      const set = buildBindingCookie('tok', url, '/oauth/callback').split('; ');
+      const clear = buildClearBindingCookie(url, '/oauth/callback').split('; ');
+      expect(clear[0]).toBe('oauth_bind=');
+      expect(clear).toContain('Max-Age=0');
+      for (const attr of set.filter(a => !a.startsWith('oauth_bind=') && !a.startsWith('Max-Age='))) {
+        expect(clear).toContain(attr); // Path / HttpOnly / SameSite / Secure must match or the browser keeps the old cookie
+      }
+    }
   });
 });

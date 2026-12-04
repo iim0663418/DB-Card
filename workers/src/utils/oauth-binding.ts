@@ -8,7 +8,7 @@
  *   - at callback: the cookie must hash to the value stored in the state
  *
  * The cookie is SameSite=Lax so it is still sent on the top-level GET navigation back
- * from Google, and scoped to the callback path.
+ * from Google, scoped to the callback path, and cleared once the login succeeds.
  */
 
 export const OAUTH_BINDING_COOKIE = 'oauth_bind';
@@ -39,6 +39,19 @@ export function buildBindingCookie(token: string, requestUrl: string, callbackPa
     'HttpOnly',
     'SameSite=Lax',
     `Max-Age=${BINDING_TTL_SECONDS}`,
+    `Path=${callbackPath}`,
+    ...(isLocalhost ? [] : ['Secure'])
+  ].join('; ');
+}
+
+/** Set-Cookie value that expires the binding cookie (same Path/flags as the one that set it). */
+export function buildClearBindingCookie(requestUrl: string, callbackPath: string): string {
+  const isLocalhost = new URL(requestUrl).hostname === 'localhost';
+  return [
+    `${OAUTH_BINDING_COOKIE}=`,
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0',
     `Path=${callbackPath}`,
     ...(isLocalhost ? [] : ['Secure'])
   ].join('; ');

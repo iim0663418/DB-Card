@@ -22,12 +22,17 @@ zh: {
     // 3. Form Labels
     'form-title': '編輯數位名片',
     'form-subtitle': 'Self-Service Issuance',
-    'label-department': '選擇您的所屬部門',
+    'label-department': '所屬部門',
+    'label-org-profile': '名片範本',
+    'label-organization-zh': '公司／機關名稱',
+    'label-organization-en': '英文名稱',
     'label-name': '姓名',
     'label-title': '職稱',
     'label-email': 'Email',
     'label-phone': '辦公室電話',
-    'label-web': '官方網站連結',
+    'label-web': '網站連結',
+    'label-fax': '傳真',
+    'label-tax-id': '統一編號（選填）',
     'label-address': '辦公地址',
     'label-mobile': '手機號碼',
     'label-avatar': '大頭貼連結',
@@ -46,9 +51,11 @@ zh: {
     'button-copy': '複製',
 
     // 5. Form Placeholder
-    'placeholder-email': 'your.email@moda.gov.tw',
+    'placeholder-email': 'name@example.com',
     'placeholder-phone': '02-1234-5678',
-    'placeholder-web': 'https://moda.gov.tw',
+    'placeholder-phone-ext': '分機',
+    'placeholder-fax': '02-1234-5679',
+    'placeholder-web': 'https://www.example.com',
     'placeholder-mobile': '0912-345-678',
     'placeholder-avatar': 'https://example.com/avatar.jpg',
     'placeholder-greeting-zh': '您好，很高興認識您',
@@ -216,12 +223,17 @@ en: {
     // 3. Form Labels
     'form-title': 'Edit Digital Card',
     'form-subtitle': 'Self-Service Issuance',
-    'label-department': 'Select Your Department',
+    'label-department': 'Department',
+    'label-org-profile': 'Card template',
+    'label-organization-zh': 'Organization (Chinese)',
+    'label-organization-en': 'Organization (English)',
     'label-name': 'Name',
     'label-title': 'Title',
     'label-email': 'Email',
     'label-phone': 'Office Phone',
-    'label-web': 'Official Website',
+    'label-web': 'Website',
+    'label-fax': 'Fax',
+    'label-tax-id': 'Business tax ID (optional)',
     'label-address': 'Office Address',
     'label-mobile': 'Mobile Number',
     'label-avatar': 'Avatar URL',
@@ -240,9 +252,11 @@ en: {
     'button-copy': 'Copy',
 
     // 5. Form Placeholder
-    'placeholder-email': 'your.email@moda.gov.tw',
+    'placeholder-email': 'name@example.com',
     'placeholder-phone': '02-1234-5678',
-    'placeholder-web': 'https://moda.gov.tw',
+    'placeholder-phone-ext': 'Ext.',
+    'placeholder-fax': '02-1234-5679',
+    'placeholder-web': 'https://www.example.com',
     'placeholder-mobile': '0912-345-678',
     'placeholder-avatar': 'https://example.com/avatar.jpg',
     'placeholder-greeting-zh': 'Hello, nice to meet you',
@@ -657,17 +671,6 @@ export const CARD_TYPES = [
     securityBadge: true
 }
 ];
-
-export const ADDRESS_PRESETS = {
-yanping: {
-    zh: '10058 台北市中正區延平南路143號',
-    en: '143 Yanping South Road, Zhongzheng District, Taipei City 10058, Taiwan'
-},
-shinkong: {
-    zh: '臺北市中正區忠孝西路一段66號（17、19樓）',
-    en: '66 Zhongxiao West Road Section 1, Zhongzheng District, Taipei City 100, Taiwan'
-}
-};
 
 // ==================== UI Utilities ====================
 export function showToast(msg) {

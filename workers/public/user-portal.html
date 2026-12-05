@@ -973,28 +973,34 @@
                         </div>
                     </div>
 
-                    <!-- 部門選擇下拉選單 -->
+                    <!-- 組織範本：政府機關預設（moda）或一般公司行號 -->
                     <div class="space-y-2">
-                        <label for="department-preset" class="text-sm font-black text-slate-400 uppercase tracking-widest ml-1" data-i18n="label-department">選擇您的所屬部門</label>
+                        <label for="org-profile" class="text-sm font-black text-slate-400 uppercase tracking-widest ml-1" data-i18n="label-org-profile">名片範本</label>
+                        <select id="org-profile" name="org_profile" class="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl outline-none focus:border-moda font-bold appearance-none">
+                            <!-- 由 org-profiles.js 動態產生 -->
+                        </select>
+                    </div>
+
+                    <!-- 組織名稱（一般公司行號） -->
+                    <div id="organization-fields" class="space-y-2 hidden">
+                        <div class="flex justify-between text-xs font-black text-slate-400 uppercase tracking-widest px-1">
+                            <span data-i18n="label-organization-zh">公司／機關名稱</span><span data-i18n="label-organization-en">英文名稱</span>
+                        </div>
+                        <div class="bilingual-field">
+                            <input type="text" id="organization_zh" name="organization_zh" maxlength="200" placeholder="範例股份有限公司" aria-label="公司或機關中文名稱">
+                            <input type="text" id="organization_en" name="organization_en" maxlength="200" placeholder="Example Co., Ltd." aria-label="Organization English Name">
+                        </div>
+                        <div id="tax-id-field" class="space-y-2 hidden">
+                            <label for="tax_id" class="text-sm font-black text-slate-400 uppercase tracking-widest ml-1" data-i18n="label-tax-id">統一編號（選填）</label>
+                            <input type="text" id="tax_id" name="tax_id" inputmode="numeric" maxlength="10" class="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl outline-none focus:border-moda font-bold" placeholder="12345678" aria-label="統一編號">
+                        </div>
+                    </div>
+
+                    <!-- 部門：機關範本為預設清單，一般範本為自由填寫 -->
+                    <div class="space-y-2">
+                        <label for="department-preset" class="text-sm font-black text-slate-400 uppercase tracking-widest ml-1" data-i18n="label-department">所屬部門</label>
                         <select id="department-preset" name="department" class="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl outline-none focus:border-moda font-bold appearance-none">
-                            <option value="">請選擇部門</option>
-                            <option value="數位策略司">數位策略司</option>
-                            <option value="數位政府司">數位政府司</option>
-                            <option value="資源管理司">資源管理司</option>
-                            <option value="韌性建設司">韌性建設司</option>
-                            <option value="數位國際司">數位國際司</option>
-                            <option value="資料創新司">資料創新司</option>
-                            <option value="秘書處">秘書處</option>
-                            <option value="人事處">人事處</option>
-                            <option value="政風處">政風處</option>
-                            <option value="主計處">主計處</option>
-                            <option value="資訊處">資訊處</option>
-                            <option value="法制處">法制處</option>
-                            <option value="部長室">部長室</option>
-                            <option value="政務次長室">政務次長室</option>
-                            <option value="常務次長室">常務次長室</option>
-                            <option value="主任秘書室">主任秘書室</option>
-                            <option value="custom">自訂部門</option>
+                            <!-- 由 org-profiles.js 依名片範本動態產生 -->
                         </select>
 
                         <div id="custom-department-field" class="hidden space-y-2">
@@ -1010,8 +1016,16 @@
                         </div>
                         <div class="space-y-2">
                             <label for="phone" class="text-sm font-black text-slate-400 uppercase tracking-widest ml-1" data-i18n="label-phone">辦公室電話</label>
-                            <input type="text" id="phone" name="phone" class="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl outline-none focus:border-moda font-bold" data-i18n-placeholder="placeholder-phone">
+                            <div class="flex gap-2">
+                                <input type="text" id="phone" name="phone" class="flex-1 min-w-0 px-5 py-4 bg-white border border-slate-200 rounded-2xl outline-none focus:border-moda font-bold" data-i18n-placeholder="placeholder-phone">
+                                <input type="text" id="phone_ext" name="phone_ext" inputmode="numeric" maxlength="10" pattern="[0-9]{0,10}" class="w-28 px-4 py-4 bg-white border border-slate-200 rounded-2xl outline-none focus:border-moda font-bold" data-i18n-placeholder="placeholder-phone-ext" placeholder="分機" aria-label="分機">
+                            </div>
                         </div>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label for="fax" class="text-sm font-black text-slate-400 uppercase tracking-widest ml-1" data-i18n="label-fax">傳真</label>
+                        <input type="text" id="fax" name="fax" maxlength="30" class="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl outline-none focus:border-moda font-bold" data-i18n-placeholder="placeholder-fax" placeholder="02-1234-5679">
                     </div>
 
                     <!-- 官網連結 -->
@@ -1024,15 +1038,12 @@
                     <div class="space-y-2">
                         <label for="address-preset" class="text-sm font-black text-slate-400 uppercase tracking-widest ml-1" data-i18n="label-address">辦公地址</label>
                         <select id="address-preset" class="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl outline-none focus:border-moda font-bold appearance-none mb-2">
-                            <option value="">選擇預設地址或自訂</option>
-                            <option value="yanping">延平大樓（數位發展部）</option>
-                            <option value="shinkong">新光大樓（數位發展部）</option>
-                            <option value="custom">自訂地址</option>
+                            <!-- 由 org-profiles.js 依名片範本動態產生 -->
                         </select>
 
                         <div id="custom-address-fields" class="hidden space-y-2">
-                            <input type="text" id="address_zh" name="address_zh" class="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl outline-none focus:border-moda font-bold" placeholder="10058 台北市中正區延平南路143號" aria-label="中文地址">
-                            <input type="text" id="address_en" name="address_en" class="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl outline-none focus:border-moda font-bold" placeholder="No. 143, Yanping S. Rd., Taipei 10058" aria-label="English Address">
+                            <input type="text" id="address_zh" name="address_zh" class="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl outline-none focus:border-moda font-bold" placeholder="中文地址" aria-label="中文地址">
+                            <input type="text" id="address_en" name="address_en" class="w-full px-5 py-4 bg-white border border-slate-200 rounded-2xl outline-none focus:border-moda font-bold" placeholder="English Address" aria-label="English Address">
                         </div>
                     </div>
 
@@ -1174,6 +1185,7 @@
                         <div>
                             <h3 id="prev-name" class="text-2xl font-black italic">---</h3>
                             <p id="prev-title" class="text-moda font-bold text-xs uppercase tracking-widest mt-2">---</p>
+                            <p id="prev-organization" class="text-sm font-bold text-slate-700 mt-2 truncate" style="display:none;"></p>
                             <p id="prev-department" class="text-sm text-slate-500 mt-1 flex items-center gap-1 justify-center" style="display:none;">
                                 <i data-lucide="briefcase" class="w-3 h-3 flex-shrink-0"></i>
                                 <span id="prev-department-text" class="truncate max-w-[200px]">---</span>
@@ -1201,6 +1213,18 @@
                         <div class="bg-slate-50 p-3 rounded-xl flex items-center gap-3 text-left mt-2">
                             <i data-lucide="phone" class="w-4 h-4 text-moda opacity-60"></i>
                             <span id="prev-phone" class="text-xs font-bold text-slate-600 truncate">---</span>
+                        </div>
+
+                        <!-- Fax -->
+                        <div id="prev-fax-container" class="bg-slate-50 p-3 rounded-xl flex items-center gap-3 text-left mt-2" style="display:none;">
+                            <i data-lucide="printer" class="w-4 h-4 text-moda opacity-60"></i>
+                            <span id="prev-fax" class="text-xs font-bold text-slate-600 truncate">---</span>
+                        </div>
+
+                        <!-- Tax ID -->
+                        <div id="prev-tax-id-container" class="bg-slate-50 p-3 rounded-xl flex items-center gap-3 text-left mt-2" style="display:none;">
+                            <i data-lucide="building-2" class="w-4 h-4 text-moda opacity-60"></i>
+                            <span id="prev-tax-id" class="text-xs font-bold text-slate-600 truncate">---</span>
                         </div>
 
                         <!-- Web -->

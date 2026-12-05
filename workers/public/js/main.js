@@ -1,5 +1,7 @@
 import { tapCard, readCard } from './api.js';
 import { getLocalizedText, getLocalizedArray } from './utils/bilingual.js';
+import { getOrganizationText, getDepartmentText, shouldShowOrganization, profileAllowsTaxId } from './utils/org-profiles.js';
+import { formatPhone, phoneDialString } from './utils/contact-fields.js';
 // Icons now loaded via Vite bundle (/dist/icons.DTSin75g.js)
 
 const DEBUG = window.location.hostname === 'localhost' || window.location.hostname.includes('127.0.0.1');
@@ -85,32 +87,6 @@ async function waitForQrCreator(maxRetries = 2) {
 let scene, camera, renderer, mesh, grid;
 let currentLanguage = 'zh';
 let currentCardData = null; // 儲存當前名片資料供 vCard 下載使用
-
-// 組織與部門雙語對照表（來自 v3 bilingual-common.js）
-const ORG_DEPT_MAPPING = {
-    organization: {
-        zh: '數位發展部',
-        en: 'Ministry of Digital Affairs'
-    },
-    departments: {
-        '數位策略司': 'Department of Digital Strategy',
-        '數位政府司': 'Department of Digital Service',
-        '資源管理司': 'Department of Resource Management',
-        '韌性建設司': 'Department of Communications and Cyber Resilience',
-        '數位國際司': 'Department of International Cooperation',
-        '資料創新司': 'Department of Data Innovation',
-        '秘書處': 'Secretariat',
-        '人事處': 'Department of Personnel',
-        '政風處': 'Department of Civil Service Ethics',
-        '主計處': 'Department of Budget, Accounting and Statistics',
-        '資訊處': 'Department of Information Management',
-        '法制處': 'Department of Legal Affairs',
-        '部長室': "Minister's Office",
-        '政務次長室': "Deputy Minister's Office",
-        '常務次長室': "Administrative Deputy Minister's Office",
-        '主任秘書室': "Chief Secretary's Office"
-    }
-};
 
 /**
  * Update vCard button text and icon (unified as "Add to Contacts")
@@ -646,35 +622,23 @@ function renderCardFace(cardData, sessionData, lang, suffix) {
         document.getElementById(`user-title${suffix}`).style.display = 'none';
     }
 
-    // Department (conditional display with translation)
-    const dept = cardData.department || '';
-    if (dept) {
-        let deptText;
+    // Organization: printed only for profiles that show it (moda cards keep the legacy layout)
+    const orgEl = document.getElementById(`user-organization${suffix}`);
+    if (orgEl) {
+        const orgText = shouldShowOrganization(cardData) ? getOrganizationText(cardData, lang) : '';
+        orgEl.textContent = orgText;
+        orgEl.style.display = orgText ? 'block' : 'none';
+    }
 
-        if (typeof dept === 'object' && dept !== null) {
-            deptText = lang === 'en' ? (dept.en || dept.zh || '') : (dept.zh || dept.en || '');
-        } else if (typeof dept === 'string') {
-            deptText = lang === 'en' && ORG_DEPT_MAPPING.departments[dept]
-                ? ORG_DEPT_MAPPING.departments[dept]
-                : dept;
-        } else {
-            deptText = '';
-        }
-
-        if (deptText) {
-            const deptEl = document.getElementById(`user-department${suffix}`);
-            const deptTextEl = document.getElementById(`user-department-text${suffix}`);
-            if (deptEl && deptTextEl) {
-                deptEl.style.display = 'block';
-                deptTextEl.textContent = deptText;
-            }
-        } else {
-            const deptEl = document.getElementById(`user-department${suffix}`);
-            if (deptEl) deptEl.style.display = 'none';
-        }
-    } else {
-        const deptEl = document.getElementById(`user-department${suffix}`);
-        if (deptEl) deptEl.style.display = 'none';
+    // Department (preset departments are translated by the card's organization profile)
+    const deptText = getDepartmentText(cardData, lang);
+    const deptEl = document.getElementById(`user-department${suffix}`);
+    const deptTextEl = document.getElementById(`user-department-text${suffix}`);
+    if (deptEl && deptTextEl && deptText) {
+        deptEl.style.display = 'block';
+        deptTextEl.textContent = deptText;
+    } else if (deptEl) {
+        deptEl.style.display = 'none';
     }
 
     // 大頭貼處理 - 支援 Google Drive URL 轉換
@@ -719,17 +683,33 @@ function renderCardFace(cardData, sessionData, lang, suffix) {
     const phoneLink = document.getElementById(`phone-link${suffix}`);
     const phoneEl = document.getElementById(`user-phone${suffix}`);
     if (cardData.phone && phoneLink && phoneEl) {
-        phoneEl.textContent = cardData.phone;
-        phoneLink.href = `tel:${cardData.phone.replace(/\s/g, '')}`;
+        phoneEl.textContent = formatPhone(cardData.phone, cardData.phone_ext);
+        phoneLink.href = `tel:${phoneDialString(cardData.phone, cardData.phone_ext)}`;
         phoneLink.style.display = 'flex';
     } else if (phoneLink) {
         phoneLink.style.display = 'none';
     }
 
+    // 傳真（僅顯示，不建立連結）
+    const faxRow = document.getElementById(`fax-row${suffix}`);
+    if (faxRow) {
+        const fax = typeof cardData.fax === 'string' ? cardData.fax.trim() : '';
+        document.getElementById(`user-fax${suffix}`).textContent = fax;
+        faxRow.style.display = fax ? 'flex' : 'none';
+    }
+
+    // 統一編號（僅一般公司行號範本）
+    const taxRow = document.getElementById(`tax-id-row${suffix}`);
+    if (taxRow) {
+        const taxId = profileAllowsTaxId(cardData) && typeof cardData.tax_id === 'string' ? cardData.tax_id : '';
+        document.getElementById(`user-tax-id${suffix}`).textContent = taxId;
+        taxRow.style.display = taxId ? 'flex' : 'none';
+    }
+
     // 網站處理
     const webLink = document.getElementById(`web-link${suffix}`);
     const webEl = document.getElementById(`user-web${suffix}`);
-    if (cardData.website && webLink && webEl) {
+    if (cardData.website && /^https?:\/\//i.test(cardData.website) && webLink && webEl) {
         webEl.textContent = cardData.website.replace('https://', '').replace('http://', '');
         webLink.href = cardData.website;
         webLink.style.display = 'flex';
@@ -1191,23 +1171,9 @@ function generateVCard(cardData) {
     const title = getLocalizedTextStrict(cardData.title, currentLanguage);
     const addr = getLocalizedTextStrict(cardData.address, currentLanguage);
 
-    // 部門正規化（可能為 object 型別）
-    let dept = cardData.department || '';
-    if (typeof dept === 'object' && dept !== null) {
-        dept = currentLanguage === 'en'
-            ? (dept.en || '')            // 英文缺值不回退中文
-            : (dept.zh || dept.en || '');
-    } else if (typeof dept !== 'string') {
-        dept = '';
-    }
-
-    // 組織與部門翻譯
-    const organization = ORG_DEPT_MAPPING.organization[currentLanguage];
-    let departmentTranslated = dept; // 預設保留原值（中文版用）
-    if (currentLanguage === 'en') {
-        const mapped = ORG_DEPT_MAPPING.departments[dept];
-        departmentTranslated = mapped || ''; // 英文缺翻譯就空白，不輸出部門段
-    }
+    // 組織與部門（依名片的組織範本決定；英文 vCard 不以中文部門回退）
+    const organization = getOrganizationText(cardData, currentLanguage);
+    const departmentTranslated = getDepartmentText(cardData, currentLanguage, { strict: true });
 
     let vcard = 'BEGIN:VCARD\n';
     vcard += 'VERSION:3.0\n';
@@ -1248,6 +1214,8 @@ function generateVCard(cardData) {
     // ORG (組織;部門)
     if (organization && departmentTranslated) {
         vcard += `ORG:${escapeVCardValue(organization)};${escapeVCardValue(departmentTranslated)}\n`;
+    } else if (organization) {
+        vcard += `ORG:${escapeVCardValue(organization)}\n`;
     } else if (departmentTranslated) {
         vcard += `ORG:${escapeVCardValue(departmentTranslated)}\n`;
     }
@@ -1264,10 +1232,23 @@ function generateVCard(cardData) {
 
     // TEL
     if (cardData.phone) {
-        vcard += `TEL;TYPE=WORK:${cardData.phone}\n`;
+        // 有分機時輸出可撥號格式：號碼後以 "," 暫停再撥分機（iOS / Android 皆支援）；
+        // TEL 值不做逗號跳脫，否則暫停符號會失效
+        const tel = cardData.phone_ext
+            ? phoneDialString(cardData.phone, cardData.phone_ext)
+            : cardData.phone;
+        vcard += `TEL;TYPE=WORK:${tel}\n`;
+    }
+    if (cardData.fax) {
+        vcard += `TEL;TYPE=WORK,FAX:${String(cardData.fax).replace(/[\r\n]/g, '')}\n`;
     }
     if (cardData.mobile) {
         vcard += `TEL;TYPE=CELL:${cardData.mobile}\n`;
+    }
+
+    // URL - 組織／個人網站
+    if (cardData.website && /^https?:\/\//i.test(cardData.website)) {
+        vcard += `URL;TYPE=WORK:${escapeVCardValue(cardData.website)}\n`;
     }
 
     // PHOTO - 只支援公開可存取的 URL
@@ -1317,6 +1298,12 @@ function generateVCard(cardData) {
         if (signalUrl) {
             vcard += `URL;TYPE=SIGNAL:${escapeVCardValue(signalUrl)}\n`;
         }
+    }
+
+    // 統一編號：vCard 無對應欄位，放在 NOTE
+    if (profileAllowsTaxId(cardData) && cardData.tax_id) {
+        const taxLabel = currentLanguage === 'en' ? 'Tax ID' : '統一編號';
+        vcard += `NOTE:${escapeVCardValue(`${taxLabel}: ${cardData.tax_id}`)}\n`;
     }
 
     vcard += 'END:VCARD';

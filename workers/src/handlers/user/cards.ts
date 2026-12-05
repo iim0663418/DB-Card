@@ -7,6 +7,13 @@ import { checkUserRateLimit } from '../../middleware/rate-limit';
 import { EnvelopeEncryption } from '../../crypto/envelope';
 import { jsonResponse, errorResponse } from '../../utils/response';
 import { validateSocialLink } from "../../utils/social-link-validation";
+import {
+  validateOrgFields,
+  buildOrgFieldsForCreate,
+  buildOrgFieldsForUpdate,
+  flattenOrgFields
+} from '../../utils/card-org-profile';
+import { validateContactFields } from '../../utils/card-contact-fields';
 import { anonymizeIP } from '../../utils/audit';
 import { checkRevocationRateLimit, incrementRevocationCount } from '../../utils/revocation-rate-limit';
 import { invalidateCardCaches } from '../../utils/cache';
@@ -71,8 +78,13 @@ function validateUserCardData(data: any, isCreate: boolean): { valid: boolean; e
   }
 
 
+  const orgError = validateOrgFields(data) || validateContactFields(data);
+  if (orgError) {
+    return { valid: false, error: orgError };
+  }
+
   // Validate social links if provided
-  const urlFields = ["web", "social_github", "social_linkedin", "social_facebook", "social_instagram", "social_twitter", "social_youtube"];
+  const urlFields = ["web", "website", "social_github", "social_linkedin", "social_facebook", "social_instagram", "social_twitter", "social_youtube"];
   for (const field of urlFields) {
     if (data[field] !== undefined && data[field] !== null && data[field] !== "") {
       if (!validateSocialLink(data[field])) {
@@ -177,9 +189,13 @@ export async function handleUserCreateCard(request: Request, env: Env): Promise<
     const cardData = {
       name: { zh: body.name_zh, en: body.name_en },
       title: body.title_zh && body.title_en ? { zh: body.title_zh, en: body.title_en } : undefined,
+      ...buildOrgFieldsForCreate(body),
       department: body.department,
+      website: body.web || body.website || undefined,
       email: body.email,
       phone: body.phone,
+      phone_ext: body.phone_ext?.trim() || undefined,
+      fax: body.fax?.trim() || undefined,
       mobile: body.mobile,
       address: body.address_zh && body.address_en ? { zh: body.address_zh, en: body.address_en } : undefined,
       avatar_url: body.avatar_url,
@@ -372,9 +388,16 @@ export async function handleUserUpdateCard(
       title: body.title_zh && body.title_en
         ? { zh: body.title_zh, en: body.title_en }
         : existingData.title,
+      ...buildOrgFieldsForUpdate(body, existingData),
       department: body.department !== undefined ? body.department : existingData.department,
+      // The portal form posts `web`; `website` is the stored name the card page reads
+      website: body.web !== undefined
+        ? body.web
+        : (body.website !== undefined ? body.website : existingData.website),
       email: body.email || existingData.email,
       phone: body.phone !== undefined ? body.phone : existingData.phone,
+      phone_ext: body.phone_ext !== undefined ? body.phone_ext.trim() : existingData.phone_ext,
+      fax: body.fax !== undefined ? body.fax.trim() : existingData.fax,
       mobile: body.mobile !== undefined ? body.mobile : existingData.mobile,
       // Address: if field exists in body, use it (including empty string to clear)
       address: (() => {
@@ -623,9 +646,13 @@ export async function handleUserGetCard(
       name_en: cardData.name?.en || '',
       title_zh: cardData.title?.zh || '',
       title_en: cardData.title?.en || '',
+      ...flattenOrgFields(cardData),
       department: cardData.department || '',
+      web: cardData.website || '',
       email: cardData.email || '',
       phone: cardData.phone || '',
+      phone_ext: cardData.phone_ext || '',
+      fax: cardData.fax || '',
       mobile: cardData.mobile || '',
       address_zh: cardData.address?.zh || '',
       address_en: cardData.address?.en || '',

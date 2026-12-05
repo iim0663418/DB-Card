@@ -1,5 +1,14 @@
         // Import validation utilities
         import { validateURL, sanitizeText, validateEmail, validatePhone, validateSocialURL } from './validation.js';
+        import {
+            DEFAULT_ORG_PROFILE, resolveOrgProfileId,
+            getOrganizationText, getDepartmentText, shouldShowOrganization
+        } from './utils/org-profiles.js';
+        import {
+            applyOrgProfileUI, setFormDepartment, setFormAddress, readFormDepartment,
+            readFormAddress, readFormOrganization, readFormCardOrg, updateContactPreview
+        } from './utils/org-profile-form.js';
+        import { isValidTaiwanTaxId } from './utils/contact-fields.js';
 
         const API_BASE = window.location.hostname === 'localhost'
             ? '' // Use same origin for local development
@@ -76,18 +85,6 @@ const logger = {
         let securityStatsInterval = null;
         let currentIPAddress = null;
 
-        // 地址預設選項
-        const ADDRESS_PRESETS = {
-            yanping: {
-                zh: '10058 台北市中正區延平南路143號',
-                en: 'No. 143, Yanping S. Rd., Zhongzheng Dist., Taipei City 10058, Taiwan (R.O.C.)'
-            },
-            shinkong: {
-                zh: '臺北市中正區忠孝西路一段66號（17、19樓）',
-                en: '66 Zhongxiao W. Rd. Sec. 1, Zhongzheng Dist., Taipei City, Taiwan (17F, 19F)'
-            }
-        };
-
         // 社群解析器
         const SocialParser = {
             // 從獨立輸入框收集社群連結
@@ -153,19 +150,10 @@ const logger = {
         };
 
         // 地址資料取得函數
+        // 地址：依名片範本的預設地址或自訂欄位；未填則為 null
         function getAddressData() {
-            const preset = document.getElementById('address-preset').value;
-
-            if (preset && preset !== 'custom') {
-                return ADDRESS_PRESETS[preset];
-            } else if (preset === 'custom') {
-                const zh = document.getElementById('address_zh').value.trim();
-                const en = document.getElementById('address_en').value.trim();
-                if (zh || en) {
-                    return { zh: zh || '', en: en || '' };
-                }
-            }
-            return null;
+            const address = readFormAddress();
+            return address.zh || address.en ? address : null;
         }
 
         function showNotification(message, type = 'success') {
@@ -1278,14 +1266,38 @@ const logger = {
                 };
             }
 
+            // 組織範本與組織名稱（moda 範本的組織為隱含，不另存）
+            cardData.org_profile = formData.org_profile;
+            if (formData.org_profile !== 'moda') {
+                const orgZh = formData.organization_zh || '';
+                const orgEn = formData.organization_en || '';
+                cardData.organization = orgZh && orgEn ? { zh: orgZh, en: orgEn } : (orgZh || orgEn);
+            }
+            if (formData.tax_id) {
+                cardData.tax_id = formData.tax_id;
+            }
+
             // 部門
             if (formData.department) {
                 cardData.department = formData.department;
             }
 
-            // 公務電話
+            // 辦公電話與分機
             if (formData.phone) {
                 cardData.phone = formData.phone;
+            }
+            if (formData.phone_ext) {
+                cardData.phone_ext = formData.phone_ext;
+            }
+
+            // 傳真
+            if (formData.fax) {
+                cardData.fax = formData.fax;
+            }
+
+            // 網站
+            if (formData.web) {
+                cardData.website = formData.web;
             }
 
             // 手機
@@ -1335,28 +1347,8 @@ const logger = {
 
             const isEditing = !!window.editingCardUuid;
 
-            // 收集表單資料（完全對齊 nfc-generator）
-            // 處理部門欄位
-            const departmentPreset = document.getElementById('department-preset').value;
-            let departmentValue;
-
-            if (departmentPreset === 'custom') {
-                const zh = document.getElementById('department-custom-zh').value.trim();
-                const en = document.getElementById('department-custom-en').value.trim();
-
-                if (zh && en) {
-                    departmentValue = { zh, en };
-                } else if (zh) {
-                    departmentValue = zh;
-                } else if (en) {
-                    departmentValue = en;
-                } else {
-                    departmentValue = '';
-                }
-            } else {
-                departmentValue = departmentPreset;
-            }
-
+            // 收集表單資料
+            const departmentValue = readFormDepartment();
             const formData = {
                 name_zh: document.getElementById('name_zh').value.trim(),
                 name_en: document.getElementById('name_en').value.trim(),
@@ -1364,8 +1356,11 @@ const logger = {
                 title_en: document.getElementById('title_en').value.trim(),
                 email: document.getElementById('email').value.trim(),
                 phone: document.getElementById('phone').value.trim(),
+                phone_ext: document.getElementById('phone_ext').value.trim(),
+                fax: document.getElementById('fax').value.trim(),
                 web: document.getElementById('web').value.trim(),
                 department: departmentValue,
+                ...readFormOrganization(),
                 mobile: document.getElementById('mobile').value.trim(),
                 avatar_url: document.getElementById('avatar_url').value.trim(),
                 greetings_zh: document.getElementById('greetings_zh').value,
@@ -1409,6 +1404,18 @@ const logger = {
             }
             if (formData.mobile && !validatePhone(formData.mobile)) {
                 validation.errors.push('手機格式不正確');
+            }
+            if (formData.phone_ext && !/^\d{1,10}$/.test(formData.phone_ext)) {
+                validation.errors.push('分機僅限數字（最多 10 碼）');
+            }
+            if (formData.fax && !validatePhone(formData.fax)) {
+                validation.errors.push('傳真格式不正確');
+            }
+            if (formData.tax_id && !isValidTaiwanTaxId(formData.tax_id)) {
+                validation.errors.push('統一編號無效');
+            }
+            if (formData.web && !validateURL(formData.web)) {
+                validation.errors.push('網站 URL 格式不正確');
             }
             
             // 大頭貼 URL 驗證
@@ -1509,7 +1516,7 @@ const logger = {
 
                 // 重置表單
                 document.getElementById('card-form').reset();
-                document.getElementById('custom-address-fields').classList.add('hidden');
+                applyOrgProfileUI(DEFAULT_ORG_PROFILE);
 
                 // 更新 UI 為創建模式
                 updateEditModeUI(false);
@@ -1725,51 +1732,27 @@ const logger = {
             document.getElementById('title_en').value = data.title?.en || '';
             document.getElementById('email').value = data.email || '';
 
-            // 處理部門預設選項
-            const PRESET_DEPARTMENTS = [
-                '數位策略司', '數位政府司', '資源管理司', '韌性建設司',
-                '數位國際司', '資料創新司', '秘書處', '人事處',
-                '政風處', '主計處', '資訊處', '法制處',
-                '部長室', '政務次長室', '常務次長室', '主任秘書室'
-            ];
+            // 名片範本決定部門與地址的預設清單，須先套用
+            applyOrgProfileUI(resolveOrgProfileId(data));
+            const org = data.organization;
+            document.getElementById('organization_zh').value = typeof org === 'string' ? org : (org?.zh || '');
+            document.getElementById('organization_en').value = typeof org === 'object' && org ? (org.en || '') : '';
+            document.getElementById('tax_id').value = data.tax_id || '';
 
             if (data.department) {
-                if (PRESET_DEPARTMENTS.includes(data.department)) {
-                    document.getElementById('department-preset').value = data.department;
-                    document.getElementById('custom-department-field').classList.add('hidden');
-                } else {
-                    // 自訂部門
-                    document.getElementById('department-preset').value = 'custom';
-                    document.getElementById('custom-department-field').classList.remove('hidden');
-
-                    if (typeof data.department === 'string') {
-                        document.getElementById('department-custom-zh').value = data.department;
-                        document.getElementById('department-custom-en').value = '';
-                    } else if (data.department && typeof data.department === 'object') {
-                        document.getElementById('department-custom-zh').value = data.department.zh || '';
-                        document.getElementById('department-custom-en').value = data.department.en || '';
-                    }
-                }
+                setFormDepartment(data.department);
             }
 
             // 聯絡資訊
             document.getElementById('phone').value = data.phone || '';
-            document.getElementById('web').value = data.web || '';
+            document.getElementById('phone_ext').value = data.phone_ext || '';
+            document.getElementById('fax').value = data.fax || '';
+            document.getElementById('web').value = data.website || data.web || '';
 
             // 地址處理
             if (data.address) {
-                // 檢查是否為預設地址
-                if (data.address.zh === ADDRESS_PRESETS.yanping.zh) {
-                    document.getElementById('address-preset').value = 'yanping';
-                } else if (data.address.zh === ADDRESS_PRESETS.shinkong.zh) {
-                    document.getElementById('address-preset').value = 'shinkong';
-                } else {
-                    // 自訂地址
-                    document.getElementById('address-preset').value = 'custom';
-                    document.getElementById('address_zh').value = data.address.zh || '';
-                    document.getElementById('address_en').value = data.address.en || '';
-                    document.getElementById('custom-address-fields').classList.remove('hidden');
-                }
+                const addr = typeof data.address === 'string' ? { zh: data.address, en: '' } : data.address;
+                setFormAddress(addr.zh || '', addr.en || '');
             }
 
             // 進階資訊
@@ -1874,7 +1857,7 @@ const logger = {
 
             // 重置表單
             document.getElementById('card-form').reset();
-            document.getElementById('custom-address-fields').classList.add('hidden');
+            applyOrgProfileUI(DEFAULT_ORG_PROFILE);
 
             // 更新 UI 為創建模式
             updateEditModeUI(false);
@@ -1903,28 +1886,6 @@ const logger = {
             safeInitIcons();
         }
 
-        // Department mapping for preview (same as main.js)
-        const ORG_DEPT_MAPPING = {
-            departments: {
-                '數位策略司': 'Department of Digital Strategy',
-                '數位政府司': 'Department of Digital Service',
-                '資源管理司': 'Department of Resource Management',
-                '韌性建設司': 'Department of Communications and Cyber Resilience',
-                '數位國際司': 'Department of International Cooperation',
-                '資料創新司': 'Department of Data Innovation',
-                '秘書處': 'Secretariat',
-                '人事處': 'Department of Personnel',
-                '政風處': 'Department of Civil Service Ethics',
-                '主計處': 'Department of Budget, Accounting and Statistics',
-                '資訊處': 'Department of Information Management',
-                '法制處': 'Department of Legal Affairs',
-                '部長室': "Minister's Office",
-                '政務次長室': "Deputy Minister's Office",
-                '常務次長室': "Administrative Deputy Minister's Office",
-                '主任秘書室': "Secretary-General's Office"
-            }
-        };
-
         function updatePreview() {
             const isEn = previewLang === 'en';
             const name = isEn ? document.getElementById('name_en').value || "John Smith" : document.getElementById('name_zh').value || "王小明";
@@ -1935,7 +1896,6 @@ const logger = {
             const greet = greetingInput.split('\n').filter(g => g.trim())[0] || "";
 
             const email = document.getElementById('email').value || "---";
-            const phone = document.getElementById('phone').value || "---";
             const avatar = document.getElementById('avatar_url').value || "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=400&q=80";
             
             // 從獨立輸入框收集社群連結
@@ -1958,49 +1918,19 @@ const logger = {
                 titleElement.innerText = title;
             }
 
-            // Department (conditional display with bilingual support)
-            const departmentPreset = document.getElementById('department-preset').value;
-            let deptValue;
-
-            if (departmentPreset === 'custom') {
-                const zh = document.getElementById('department-custom-zh').value.trim();
-                const en = document.getElementById('department-custom-en').value.trim();
-
-                if (zh && en) {
-                    deptValue = { zh, en };
-                } else if (zh) {
-                    deptValue = zh;
-                } else if (en) {
-                    deptValue = en;
-                }
-            } else if (departmentPreset) {
-                deptValue = departmentPreset;
-            }
+            // 組織與部門（依名片範本）
+            const formOrg = readFormCardOrg();
+            const lang = isEn ? 'en' : 'zh';
+            const orgElement = document.getElementById('prev-organization');
+            const orgText = shouldShowOrganization(formOrg) ? getOrganizationText(formOrg, lang) : '';
+            orgElement.innerText = orgText;
+            orgElement.style.display = orgText ? 'block' : 'none';
 
             const deptElement = document.getElementById('prev-department');
-            if (deptValue) {
-                let deptText;
-
-                // Handle bilingual object
-                if (typeof deptValue === 'object' && deptValue !== null) {
-                    deptText = isEn ? (deptValue.en || deptValue.zh || '') : (deptValue.zh || deptValue.en || '');
-                }
-                // Handle string (preset or single language)
-                else if (typeof deptValue === 'string') {
-                    // Use ORG_DEPT_MAPPING for preset departments
-                    if (isEn && ORG_DEPT_MAPPING.departments[deptValue]) {
-                        deptText = ORG_DEPT_MAPPING.departments[deptValue];
-                    } else {
-                        deptText = deptValue;
-                    }
-                }
-
-                if (deptText) {
-                    deptElement.style.display = 'flex';
-                    document.getElementById('prev-department-text').innerText = deptText;
-                } else {
-                    deptElement.style.display = 'none';
-                }
+            const deptText = getDepartmentText(formOrg, lang);
+            if (deptText) {
+                deptElement.style.display = 'flex';
+                document.getElementById('prev-department-text').innerText = deptText;
             } else {
                 deptElement.style.display = 'none';
             }
@@ -2015,7 +1945,7 @@ const logger = {
             }
 
             document.getElementById('prev-email').innerText = email;
-            document.getElementById('prev-phone').innerText = phone;
+            updateContactPreview(lang);
 
             // Web (官網連結) - conditional display
             const web = document.getElementById('web')?.value || '';
@@ -2717,12 +2647,20 @@ const logger = {
             }
 
             // 綁定所有輸入事件到實時預覽
-            const inputIds = ['name_zh', 'name_en', 'title_zh', 'title_en', 'email', 'phone', 'web', 'mobile', 'avatar_url', 'greetings_zh', 'greetings_en', 'address_zh', 'address_en', 'social_github', 'social_linkedin', 'social_facebook', 'social_instagram', 'social_twitter', 'social_youtube', 'social_line', 'social_signal'];
+            const inputIds = ['name_zh', 'name_en', 'title_zh', 'title_en', 'email', 'phone', 'phone_ext', 'fax', 'web',
+                'organization_zh', 'organization_en', 'tax_id', 'department-custom-zh', 'department-custom-en', 'mobile', 'avatar_url', 'greetings_zh', 'greetings_en', 'address_zh', 'address_en', 'social_github', 'social_linkedin', 'social_facebook', 'social_instagram', 'social_twitter', 'social_youtube', 'social_line', 'social_signal'];
             inputIds.forEach(id => {
                 const element = document.getElementById(id);
                 if (element) {
                     element.addEventListener('input', updatePreview);
                 }
+            });
+
+            // 名片範本：部門與地址預設清單跟著切換
+            applyOrgProfileUI(DEFAULT_ORG_PROFILE);
+            document.getElementById('org-profile').addEventListener('change', (e) => {
+                applyOrgProfileUI(e.target.value);
+                updatePreview();
             });
 
             // 地址預設選單事件監聯器

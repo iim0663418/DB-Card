@@ -1,5 +1,5 @@
 // Vite Icon Bundle - Tree-shaken Lucide Icons
-// Only includes 64 icons actually used in the project
+// Only includes 66 icons actually used in the project
 
 import { createElement } from 'lucide/dist/esm/lucide/src/lucide.js';
 import {
@@ -14,7 +14,8 @@ import {
   RotateCcw, PlusCircle, Maximize, LogOut, Lock, List,
   Link2, Lightbulb, LayoutDashboard, Home, FileCheck,
   Component, ChevronRight, ChevronLeft, ArrowLeft, ArrowDown,
-  AlertCircle, Megaphone, Camera, Edit, Trash2
+  AlertCircle, Megaphone, Camera, Edit, Trash2,
+  Printer, Building2
 } from 'lucide/dist/esm/lucide/src/lucide.js';
 
 // Icon registry (kebab-case → PascalCase mapping)
@@ -55,6 +56,8 @@ const icons = {
   'clock': Clock,
   'check-circle': CheckCircle,
   'briefcase': Briefcase,
+  'printer': Printer,
+  'building-2': Building2,
   'zoom-out': ZoomOut,
   'zoom-in': ZoomIn,
   'x-circle': XCircle,

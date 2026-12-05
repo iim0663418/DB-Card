@@ -5,7 +5,7 @@ import { initParticles } from './particles.js';
 import {
     applyTranslations, currentLang, state, fetchUserCards,
     validateSessionAndConsent, showToast, showView, toggleLoading,
-    ADDRESS_PRESETS, i18n, registerConsentHandlers, registerRenderSelectionPage
+    i18n, registerConsentHandlers, registerRenderSelectionPage
 } from './core.js';
 import {
     handleGoogleLogin, handleLogout, closeWebViewWarning,
@@ -23,8 +23,9 @@ import {
     showSuccessModal, closeSuccessModal, copyModalLink, viewModalCard,
     viewCard, copyCardLink, showRevokeModal, closeRevokeModal,
     confirmRevokeCard, handleRestoreCard, updatePreview,
-    handleFormSubmit, updateUserDisplay, prefillFormWithOIDC
+    handleFormSubmit, updateUserDisplay, prefillFormWithOIDC, applyOrgProfileUI
 } from './self-card-ocr.js';
+import { getOrgProfile } from '../utils/org-profiles.js';
 import {
     ReceivedCards, CardUploadStateMachine, showReceivedCards, backToSelection
 } from './received-cards.js';
@@ -260,17 +261,24 @@ async function initApp() {
         }
     });
 
+    // Organization profile listener: department and address presets follow the profile
+    document.getElementById('org-profile').addEventListener('change', (e) => {
+        applyOrgProfileUI(e.target.value);
+        updatePreview();
+    });
+
     // Address preset listener
     document.getElementById('address-preset').addEventListener('change', (e) => {
         const value = e.target.value;
         const customFields = document.getElementById('custom-address-fields');
+        const presets = getOrgProfile(document.getElementById('org-profile').value).addressPresets;
 
         if (value === 'custom') {
             customFields.classList.remove('hidden');
-        } else if (value && ADDRESS_PRESETS[value]) {
+        } else if (value && presets[value]) {
             customFields.classList.add('hidden');
-            document.getElementById('address_zh').value = ADDRESS_PRESETS[value].zh;
-            document.getElementById('address_en').value = ADDRESS_PRESETS[value].en;
+            document.getElementById('address_zh').value = presets[value].zh;
+            document.getElementById('address_en').value = presets[value].en;
         } else {
             customFields.classList.add('hidden');
             document.getElementById('address_zh').value = '';

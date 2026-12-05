@@ -5,8 +5,21 @@ import {
     i18n, currentLang, applyTranslations, apiCall, getHeadersWithCSRF,
     fetchUserCards, showToast, showView, toggleLoading,
     state, stateManager, errorHandler, API_BASE,
-    ADDRESS_PRESETS, CARD_TYPES, SocialParser, getCardTypeLabel
+    CARD_TYPES, SocialParser, getCardTypeLabel
 } from './core.js';
+import {
+    getOrgProfile, resolveOrgProfileId, suggestOrgProfileId,
+    getOrganizationText, getDepartmentText, shouldShowOrganization
+} from '../utils/org-profiles.js';
+import {
+    applyOrgProfileUI as applyOrgProfileForm, setFormDepartment, setFormAddress,
+    readFormDepartment, readFormAddress, readFormOrganization, readFormCardOrg, updateContactPreview
+} from '../utils/org-profile-form.js';
+
+/** Switch the card form to an organization profile, in the portal's language. */
+export function applyOrgProfileUI(profileId) {
+    applyOrgProfileForm(profileId, currentLang);
+}
 import {
     isHEIC, compressImageWithCancellation, fileToBase64, generateIdempotencyKey
 } from './received-cards.js';
@@ -17,12 +30,6 @@ let currentRevokeUuid = null;
 let currentRevokeType = null;
 
 // ==================== SelfCardOCR ====================
-const PRESET_DEPARTMENTS_OCR = [
-    '數位策略司', '數位政府司', '資源管理司', '韌性建設司',
-    '數位國際司', '資料創新司', '秘書處', '人事處',
-    '政風處', '主計處', '資訊處', '法制處',
-    '部長室', '政務次長室', '常務次長室', '主任秘書室'
-];
 
 export const SelfCardOCR = {
     abortController: null,
@@ -139,7 +146,7 @@ export const SelfCardOCR = {
         const fieldMap = {
             'name_zh': 'name_zh', 'name_en': 'name_en',
             'title_zh': 'title_zh', 'title_en': 'title_en',
-            'email': 'email', 'phone': 'phone', 'mobile': 'mobile',
+            'email': 'email', 'phone': 'phone', 'mobile': 'mobile', 'fax': 'fax',
             'website': 'web', 'avatar_url': 'avatar_url',
             'greetings_zh': 'greetings_zh', 'greetings_en': 'greetings_en',
             'social_github': 'social_github', 'social_linkedin': 'social_linkedin',
@@ -166,22 +173,29 @@ export const SelfCardOCR = {
             if (draftKey === 'mobile' && fieldDraft.value) hasSocialOrMobile = true;
         });
 
-        if (draft.department && draft.department.value != null) {
-            const deptValue = draft.department.value;
-            if (PRESET_DEPARTMENTS_OCR.includes(deptValue)) {
-                document.getElementById('department-preset').value = deptValue;
-                document.getElementById('custom-department-field').classList.add('hidden');
-            } else {
-                document.getElementById('department-preset').value = 'custom';
-                document.getElementById('custom-department-field').classList.remove('hidden');
-                document.getElementById('department-custom-zh').value = deptValue;
+        // The scanned organization picks the profile before departments are matched
+        const orgName = draft.organization && typeof draft.organization.value === 'string'
+            ? draft.organization.value.trim() : '';
+        if (orgName) {
+            const profileId = resolveOrgProfileId({ organization: orgName });
+            applyOrgProfileUI(profileId);
+            if (!getOrgProfile(profileId).organization) {
+                const isChinese = /[\u3400-\u9fff]/.test(orgName);
+                const fieldId = isChinese ? 'organization_zh' : 'organization_en';
+                document.getElementById(fieldId).value = orgName;
+                this.setBadge(fieldId, draft.organization.provenance);
             }
+        }
+
+        if (draft.department && draft.department.value != null) {
+            setFormDepartment(draft.department.value);
             this.setBadge('department-preset', draft.department.provenance);
         }
 
         if ((draft.address_zh && draft.address_zh.value != null) ||
             (draft.address_en && draft.address_en.value != null)) {
-            document.getElementById('address-preset').value = 'custom';
+            const select = document.getElementById('address-preset');
+            select.value = 'custom';
             document.getElementById('custom-address-fields').classList.remove('hidden');
             if (draft.address_zh && draft.address_zh.value != null) {
                 document.getElementById('address_zh').value = draft.address_zh.value;
@@ -293,8 +307,14 @@ export async function openEditForm(type) {
 
             document.getElementById('form-uuid').value = card.uuid;
 
+            applyOrgProfileUI(resolveOrgProfileId({
+                org_profile: fullCard.org_profile,
+                organization: { zh: fullCard.organization_zh || '', en: fullCard.organization_en || '' }
+            }));
+
             ['name_zh', 'name_en', 'title_zh', 'title_en',
-             'email', 'phone', 'mobile', 'web', 'avatar_url',
+             'organization_zh', 'organization_en', 'tax_id',
+             'email', 'phone', 'phone_ext', 'fax', 'mobile', 'web', 'avatar_url',
              'greetings_zh', 'greetings_en',
              'social_github', 'social_linkedin', 'social_facebook',
              'social_instagram', 'social_twitter', 'social_youtube',
@@ -303,44 +323,12 @@ export async function openEditForm(type) {
                 if (el && fullCard[key] !== undefined) el.value = fullCard[key];
             });
 
-            const PRESET_DEPARTMENTS = [
-                '數位策略司', '數位政府司', '資源管理司', '韌性建設司',
-                '數位國際司', '資料創新司', '秘書處', '人事處',
-                '政風處', '主計處', '資訊處', '法制處',
-                '部長室', '政務次長室', '常務次長室', '主任秘書室'
-            ];
-
             if (fullCard.department) {
-                if (PRESET_DEPARTMENTS.includes(fullCard.department)) {
-                    document.getElementById('department-preset').value = fullCard.department;
-                    document.getElementById('custom-department-field').classList.add('hidden');
-                } else {
-                    document.getElementById('department-preset').value = 'custom';
-                    document.getElementById('custom-department-field').classList.remove('hidden');
-
-                    if (typeof fullCard.department === 'string') {
-                        document.getElementById('department-custom-zh').value = fullCard.department;
-                        document.getElementById('department-custom-en').value = '';
-                    } else if (fullCard.department && typeof fullCard.department === 'object') {
-                        document.getElementById('department-custom-zh').value = fullCard.department.zh || '';
-                        document.getElementById('department-custom-en').value = fullCard.department.en || '';
-                    }
-                }
+                setFormDepartment(fullCard.department);
             }
 
             if (fullCard.address_zh || fullCard.address_en) {
-                if (fullCard.address_zh === ADDRESS_PRESETS.yanping.zh) {
-                    document.getElementById('address-preset').value = 'yanping';
-                    document.getElementById('custom-address-fields').classList.add('hidden');
-                } else if (fullCard.address_zh === ADDRESS_PRESETS.shinkong.zh) {
-                    document.getElementById('address-preset').value = 'shinkong';
-                    document.getElementById('custom-address-fields').classList.add('hidden');
-                } else {
-                    document.getElementById('address-preset').value = 'custom';
-                    document.getElementById('address_zh').value = fullCard.address_zh || '';
-                    document.getElementById('address_en').value = fullCard.address_en || '';
-                    document.getElementById('custom-address-fields').classList.remove('hidden');
-                }
+                setFormAddress(fullCard.address_zh, fullCard.address_en);
             }
 
             document.getElementById('form-title').innerText = i18n[currentLang]['form-title'];
@@ -353,6 +341,7 @@ export async function openEditForm(type) {
     } else {
         document.getElementById('form-uuid').value = '';
         document.getElementById('form-title').innerText = i18n[currentLang]['button-create'];
+        applyOrgProfileUI(suggestOrgProfileId(state.currentUser?.email));
         prefillFormWithOIDC(state.currentUser);
     }
 
@@ -779,27 +768,6 @@ function showRateLimitError(data) {
 }
 
 // ==================== Preview ====================
-const ORG_DEPT_MAPPING = {
-    departments: {
-        '數位策略司': 'Department of Digital Strategy',
-        '數位政府司': 'Department of Digital Service',
-        '資源管理司': 'Department of Resource Management',
-        '韌性建設司': 'Department of Communications and Cyber Resilience',
-        '數位國際司': 'Department of International Cooperation',
-        '資料創新司': 'Department of Data Innovation',
-        '秘書處': 'Secretariat',
-        '人事處': 'Department of Personnel',
-        '政風處': 'Department of Civil Service Ethics',
-        '主計處': 'Department of Budget, Accounting and Statistics',
-        '資訊處': 'Department of Information Management',
-        '法制處': 'Department of Legal Affairs',
-        '部長室': "Minister's Office",
-        '政務次長室': "Deputy Minister's Office",
-        '常務次長室': "Administrative Deputy Minister's Office",
-        '主任秘書室': "Secretary-General's Office"
-    }
-};
-
 export function updatePreview() {
     const isEn = window.previewLang === 'en';
     const name = isEn ? document.getElementById('name_en').value || '---' : document.getElementById('name_zh').value || '---';
@@ -809,20 +777,8 @@ export function updatePreview() {
     const greet = greetingInput ? greetingInput.split('\n').filter(g => g.trim())[0] || '' : '';
 
     const email = document.getElementById('email').value || '---';
-    const phone = document.getElementById('phone').value || '---';
 
-    const preset = document.getElementById('address-preset').value;
-    let addressZh = '', addressEn = '';
-    if (preset === 'yanping') {
-        addressZh = ADDRESS_PRESETS.yanping.zh;
-        addressEn = ADDRESS_PRESETS.yanping.en;
-    } else if (preset === 'shinkong') {
-        addressZh = ADDRESS_PRESETS.shinkong.zh;
-        addressEn = ADDRESS_PRESETS.shinkong.en;
-    } else {
-        addressZh = document.getElementById('address_zh').value || '';
-        addressEn = document.getElementById('address_en').value || '';
-    }
+    const { zh: addressZh, en: addressEn } = readFormAddress();
     const addressText = isEn ? (addressEn || '---') : (addressZh || '---');
 
     document.getElementById('prev-name').innerText = name;
@@ -840,44 +796,25 @@ export function updatePreview() {
         titleElement.innerText = title;
     }
 
-    const departmentPreset = document.getElementById('department-preset').value;
-    let deptValue;
+    const formOrg = readFormCardOrg();
+    const lang = isEn ? 'en' : 'zh';
 
-    if (departmentPreset === 'custom') {
-        const zh = document.getElementById('department-custom-zh').value.trim();
-        const en = document.getElementById('department-custom-en').value.trim();
-        if (zh && en) { deptValue = { zh, en }; }
-        else if (zh) { deptValue = zh; }
-        else if (en) { deptValue = en; }
-    } else if (departmentPreset) {
-        deptValue = departmentPreset;
-    }
+    const orgElement = document.getElementById('prev-organization');
+    const orgText = shouldShowOrganization(formOrg) ? getOrganizationText(formOrg, lang) : '';
+    orgElement.innerText = orgText;
+    orgElement.style.display = orgText ? 'block' : 'none';
 
     const deptElement = document.getElementById('prev-department');
-    if (deptValue) {
-        let deptText;
-        if (typeof deptValue === 'object' && deptValue !== null) {
-            deptText = isEn ? (deptValue.en || deptValue.zh || '') : (deptValue.zh || deptValue.en || '');
-        } else if (typeof deptValue === 'string') {
-            if (isEn && ORG_DEPT_MAPPING.departments[deptValue]) {
-                deptText = ORG_DEPT_MAPPING.departments[deptValue];
-            } else {
-                deptText = deptValue;
-            }
-        }
-
-        if (deptText) {
-            deptElement.style.display = 'flex';
-            document.getElementById('prev-department-text').innerText = deptText;
-        } else {
-            deptElement.style.display = 'none';
-        }
+    const deptText = getDepartmentText(formOrg, lang);
+    if (deptText) {
+        deptElement.style.display = 'flex';
+        document.getElementById('prev-department-text').innerText = deptText;
     } else {
         deptElement.style.display = 'none';
     }
 
     document.getElementById('prev-email').innerText = email;
-    document.getElementById('prev-phone').innerText = phone;
+    updateContactPreview(lang);
 
     const web = document.getElementById('web')?.value || '';
     const webContainer = document.getElementById('prev-web-container');
@@ -1016,7 +953,7 @@ export async function handleFormSubmit(e) {
     const data = {};
 
     ['type', 'name_zh', 'name_en', 'title_zh', 'title_en',
-     'email', 'phone', 'mobile', 'web', 'avatar_url', 'greetings_zh', 'greetings_en',
+     'email', 'phone', 'phone_ext', 'fax', 'mobile', 'web', 'avatar_url', 'greetings_zh', 'greetings_en',
      'social_github', 'social_linkedin', 'social_facebook',
      'social_instagram', 'social_twitter', 'social_youtube',
      'social_line', 'social_signal'].forEach(key => {
@@ -1024,29 +961,11 @@ export async function handleFormSubmit(e) {
         if (val !== null && val !== undefined) data[key] = val;
     });
 
-    const addressPreset = document.getElementById('address-preset').value;
-    if (addressPreset === 'yanping') {
-        data.address_zh = ADDRESS_PRESETS.yanping.zh;
-        data.address_en = ADDRESS_PRESETS.yanping.en;
-    } else if (addressPreset === 'shinkong') {
-        data.address_zh = ADDRESS_PRESETS.shinkong.zh;
-        data.address_en = ADDRESS_PRESETS.shinkong.en;
-    } else {
-        data.address_zh = formData.get('address_zh') || '';
-        data.address_en = formData.get('address_en') || '';
-    }
-
-    const departmentPreset = document.getElementById('department-preset').value;
-    if (departmentPreset === 'custom') {
-        const zh = document.getElementById('department-custom-zh').value.trim();
-        const en = document.getElementById('department-custom-en').value.trim();
-        if (zh && en) { data.department = { zh, en }; }
-        else if (zh) { data.department = zh; }
-        else if (en) { data.department = en; }
-        else { data.department = ''; }
-    } else {
-        data.department = departmentPreset;
-    }
+    const address = readFormAddress();
+    data.address_zh = address.zh;
+    data.address_en = address.en;
+    data.department = readFormDepartment();
+    Object.assign(data, readFormOrganization());
 
     const uuid = formData.get('form-uuid');
     const type = formData.get('form-type');

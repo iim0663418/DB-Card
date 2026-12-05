@@ -41,7 +41,14 @@ export interface CardData {
   title: BilingualString;
   department?: BilingualString;
   organization?: BilingualString;
+  /** Organization profile ('moda' | 'general'); absent on cards that predate profiles. */
+  org_profile?: 'moda' | 'general';
+  website?: string;
+  /** 統一編號 (general profile only) */
+  tax_id?: string;
   email: string;
+  phone_ext?: string;
+  fax?: string;
   phone?: string;
   mobile?: string;
   avatar?: string;
@@ -157,7 +164,18 @@ export interface UserCardCreateRequest {
   name_en: string;
   title_zh?: string;
   title_en?: string;
-  department?: string;
+  /** 'moda' (default for older clients) or 'general' */
+  org_profile?: 'moda' | 'general';
+  organization_zh?: string;
+  organization_en?: string;
+  department?: BilingualString;
+  /** Website URL; the portal form posts it as `web` */
+  web?: string;
+  website?: string;
+  phone_ext?: string;
+  fax?: string;
+  /** 統一編號; kept only on general-profile cards */
+  tax_id?: string;
   phone?: string;
   mobile?: string;
   email: string;
@@ -181,7 +199,18 @@ export interface UserCardUpdateRequest {
   name_en?: string;
   title_zh?: string;
   title_en?: string;
-  department?: string;
+  /** 'moda' (default for older clients) or 'general' */
+  org_profile?: 'moda' | 'general';
+  organization_zh?: string;
+  organization_en?: string;
+  department?: BilingualString;
+  /** Website URL; the portal form posts it as `web` */
+  web?: string;
+  website?: string;
+  phone_ext?: string;
+  fax?: string;
+  /** 統一編號; kept only on general-profile cards */
+  tax_id?: string;
   phone?: string;
   mobile?: string;
   email?: string;

@@ -8,6 +8,8 @@ import { EnvelopeEncryption } from '../../crypto/envelope';
 import { logEvent } from '../../utils/audit';
 import { jsonResponse, errorResponse, adminErrorResponse } from '../../utils/response';
 import { validateSocialLink } from '../../utils/social-link-validation';
+import { isOrgProfileId, ORG_PROFILE_IDS } from '../../utils/card-org-profile';
+import { validateContactFields } from '../../utils/card-contact-fields';
 import { invalidateCardCaches } from '../../utils/cache';
 
 /**
@@ -50,6 +52,25 @@ function validateBilingualStringArray(value: any): boolean {
   }
   
   return false;
+}
+
+/**
+ * Organization profile, website and contact fields (fax, phone_ext, tax_id).
+ * Returns an error message, or null.
+ */
+function validateProfileAndContactFields(cardData: any): string | null {
+  if (cardData.org_profile !== undefined && !isOrgProfileId(cardData.org_profile)) {
+    return `org_profile 必須為 ${ORG_PROFILE_IDS.join(' 或 ')}`;
+  }
+  if (cardData.org_profile === 'moda' && cardData.tax_id) {
+    return 'tax_id 僅適用於一般公司行號範本（general）';
+  }
+  if (cardData.website !== undefined && cardData.website !== null && cardData.website !== '') {
+    if (typeof cardData.website !== 'string' || !validateSocialLink(cardData.website)) {
+      return 'website URL 格式無效或包含不安全內容';
+    }
+  }
+  return validateContactFields(cardData);
 }
 
 /**
@@ -118,6 +139,11 @@ function validateCardData(cardData: any): { valid: boolean; error?: string } {
   // Validate greetings if provided (supports bilingual)
   if (cardData.greetings !== undefined && !validateBilingualStringArray(cardData.greetings)) {
     return { valid: false, error: 'greetings 格式無效（必須為字串陣列或 {zh: [], en: []} 物件）' };
+  }
+
+  const profileError = validateProfileAndContactFields(cardData);
+  if (profileError) {
+    return { valid: false, error: profileError };
   }
 
 
@@ -192,9 +218,19 @@ function validateUpdateCardData(cardData: any): { valid: boolean; error?: string
     return { valid: false, error: 'department 格式無效（必須為字串或 {zh, en} 物件）' };
   }
 
+  // Validate organization if provided (supports bilingual)
+  if (cardData.organization !== undefined && !validateBilingualString(cardData.organization)) {
+    return { valid: false, error: 'organization 格式無效（必須為字串或 {zh, en} 物件）' };
+  }
+
   // Validate greetings if provided (supports bilingual)
   if (cardData.greetings !== undefined && !validateBilingualStringArray(cardData.greetings)) {
     return { valid: false, error: 'greetings 格式無效（必須為字串陣列或 {zh: [], en: []} 物件）' };
+  }
+
+  const profileError = validateProfileAndContactFields(cardData);
+  if (profileError) {
+    return { valid: false, error: profileError };
   }
 
 

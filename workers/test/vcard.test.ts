@@ -168,6 +168,35 @@ describe('Scenario 2: Special Character Escaping', () => {
     expect(vcard).toContain('NOTE:Line 1\\nLine 2');
   });
 
+  it('should escape a lone CR so a value cannot start a new property', () => {
+    const card: ReceivedCard = {
+      uuid: 'test-uuid-cr',
+      user_email: 'owner@example.com',
+      full_name: 'Test User',
+      organization: 'Acme\rURL:https://evil.example',
+      title: 'CEO\r\nTEL:+10000000000',
+      created_at: '2024-01-01T00:00:00Z'
+    };
+
+    const vcard = generateVCard(card);
+    const lines = vcard.split(/\r\n|\r|\n/);
+
+    expect(lines.some(l => l.startsWith('URL:') || l.startsWith('TEL:'))).toBe(false);
+    expect(vcard).toContain('ORG:Acme\\nURL:https://evil.example');
+    expect(vcard).toContain('TITLE:CEO\\nTEL:+10000000000');
+  });
+
+  it('should drop other control characters', () => {
+    const card: ReceivedCard = {
+      uuid: 'test-uuid-ctl',
+      user_email: 'owner@example.com',
+      full_name: 'Test\u0000 User\u0007',
+      created_at: '2024-01-01T00:00:00Z'
+    };
+
+    expect(generateVCard(card)).toContain('FN:Test User\r\n');
+  });
+
   it('should handle multiple special characters in one field', () => {
     const card: ReceivedCard = {
       uuid: 'test-uuid-009',
@@ -702,5 +731,30 @@ describe('Scenario 7: UTF-8 BOM Validation', () => {
     expect(disposition).toContain('attachment');
     expect(disposition).toContain('filename="');
     expect(disposition).toContain('.vcf"');
+  });
+
+  it('should still export when the name contains line breaks', async () => {
+    const { verifyOAuth } = await import('../src/middleware/oauth');
+    vi.mocked(verifyOAuth).mockResolvedValue({
+      email: 'owner@example.com',
+      name: 'Owner'
+    });
+
+    const mockCard = {
+      uuid: 'test-uuid-025',
+      user_email: 'owner@example.com',
+      full_name: 'Test\r\nUser',
+      created_at: '2024-01-01T00:00:00Z'
+    };
+
+    const mockFirst = vi.fn().mockResolvedValue(mockCard);
+    const mockBind = vi.fn().mockReturnValue({ first: mockFirst });
+    mockEnv.DB.prepare = vi.fn().mockReturnValue({ bind: mockBind });
+
+    const request = new Request('https://db-card.moda.gov.tw/api/user/received-cards/test-uuid-025/vcard');
+    const response = await handleGetVCard(request, mockEnv, 'test-uuid-025');
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Disposition')).toContain('filename="Test__User.vcf"');
   });
 });

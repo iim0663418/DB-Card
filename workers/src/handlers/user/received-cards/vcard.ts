@@ -34,15 +34,21 @@ interface ReceivedCard {
  * - Backslash (\) → Double backslash (\\)
  * - Comma (,) → Escaped comma (\,)
  * - Semicolon (;) → Escaped semicolon (\;)
- * - Newline (\n or \r\n) → Escaped newline literal (\n)
+ * - Newline (\r\n, \n or a lone \r) → Escaped newline literal (\n)
+ * - Other control characters → removed
+ *
+ * Lines are joined with CRLF, so a raw CR or LF left in a value (from OCR, web
+ * search or an MCP tool) would start a new line and let the value add its own
+ * vCard properties.
  */
 function escapeVCardValue(value: string): string {
   return value
-    .replace(/\\/g, '\\\\')    // \ → \\
-    .replace(/,/g, '\\,')      // , → \,
-    .replace(/;/g, '\\;')      // ; → \;
-    .replace(/\r\n/g, '\\n')   // CRLF → \n
-    .replace(/\n/g, '\\n');    // LF → \n
+    .replace(/\\/g, '\\\\')         // \ → \\
+    .replace(/,/g, '\\,')           // , → \,
+    .replace(/;/g, '\\;')           // ; → \;
+    .replace(/\r\n|\r|\n/g, '\\n')  // CRLF, CR or LF → \n
+    // eslint-disable-next-line no-control-regex -- stripping control characters is the point
+    .replace(/[\x00-\x1f\x7f]/g, '');
 }
 
 /**
@@ -180,7 +186,9 @@ export async function handleGetVCard(
     vcardWithBom.set(vcardBytes, bom.length);
 
     // Sanitize filename and encode for UTF-8
-    const safeFilename = card.full_name.replace(/[<>:"/\\|?*]/g, '_');
+    // Control characters are invalid in a header value and would fail the export
+    // eslint-disable-next-line no-control-regex -- replacing control characters is the point
+    const safeFilename = card.full_name.replace(/[<>:"/\\|?*\x00-\x1f\x7f]/g, '_');
     const encodedFilename = encodeURIComponent(safeFilename);
 
     // Return vCard file with RFC 5987 encoded filename

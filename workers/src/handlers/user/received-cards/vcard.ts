@@ -1,6 +1,7 @@
 // vCard Export Handler
 // GET /api/user/received-cards/:uuid/vcard - Export card as vCard 3.0
 
+import { normalizeSocialLinks } from './social-links';
 import type { Env } from '../../../types';
 import { verifyOAuth } from '../../../middleware/oauth';
 import { errorResponse } from '../../../utils/response';
@@ -21,6 +22,7 @@ interface ReceivedCard {
   website?: string | null;
   address?: string | null;
   note?: string | null;
+  social_links?: string | null;
   created_at: string;
   updated_at?: string | null;
 }
@@ -94,6 +96,11 @@ export function generateVCard(card: ReceivedCard): string {
     lines.push(`URL:${escapeVCardValue(card.website)}`);
   }
 
+  for (const [platform, value] of Object.entries(normalizeSocialLinks(card.social_links))) {
+    // RFC 6350-style X-SOCIALPROFILE, accepted by Apple/Google contacts
+    lines.push(`X-SOCIALPROFILE;TYPE=${platform}:${escapeVCardValue(value)}`);
+  }
+
   if (card.address) {
     // ADR format: ;;street address;;;;
     lines.push(`ADR:;;${escapeVCardValue(card.address)};;;;`);
@@ -137,7 +144,7 @@ export async function handleGetVCard(
     const card = await env.DB.prepare(`
       SELECT
         uuid, user_email, full_name, first_name, last_name,
-        organization, title, phone, email, website, address, note,
+        organization, title, phone, email, website, address, note, social_links,
         created_at, updated_at
       FROM received_cards
       WHERE uuid = ? AND user_email = ? AND deleted_at IS NULL AND merged_to IS NULL

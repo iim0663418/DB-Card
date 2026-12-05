@@ -40,7 +40,7 @@ beforeAll(async () => {
       uuid TEXT PRIMARY KEY, user_email TEXT, deleted_at TEXT, merged_to TEXT,
       name_prefix TEXT, full_name TEXT, first_name TEXT, last_name TEXT, name_suffix TEXT,
       organization TEXT, organization_en TEXT, organization_alias TEXT, department TEXT, title TEXT,
-      phone TEXT, email TEXT, website TEXT, address TEXT, note TEXT,
+      phone TEXT, email TEXT, website TEXT, address TEXT, note TEXT, social_links TEXT,
       company_summary TEXT, personal_summary TEXT, ai_sources_json TEXT, ai_status TEXT,
       original_image_url TEXT, thumbnail_url TEXT, created_at TEXT, updated_at TEXT)`),
     DB.prepare(`CREATE TABLE IF NOT EXISTS shared_cards (

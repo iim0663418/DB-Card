@@ -4,6 +4,7 @@
 // PUT /api/user/received-cards/:uuid - Update card
 // DELETE /api/user/received-cards/:uuid - Soft delete card
 
+import { serializeSocialLinks } from './social-links';
 import type { Env } from '../../../types';
 import { verifyOAuth } from '../../../middleware/oauth';
 import { jsonResponse, errorResponse } from '../../../utils/response';
@@ -29,6 +30,7 @@ interface SaveCardRequest {
   website?: string;
   address?: string;
   note?: string;
+  social_links?: Record<string, string | null> | string | null;
   company_summary?: string;
   personal_summary?: string;
   sources?: Array<{ uri: string; title: string }>;
@@ -52,6 +54,7 @@ interface UpdateCardRequest {
   website?: string;
   address?: string;
   note?: string;
+  social_links?: Record<string, string | null> | string | null;
   company_summary?: string;
   personal_summary?: string;
 }
@@ -211,14 +214,14 @@ export async function handleSaveCard(request: Request, env: Env, ctx: ExecutionC
         INSERT INTO received_cards (
           uuid, user_email, name_prefix, full_name, first_name, last_name, name_suffix,
           organization, organization_en, organization_alias, organization_normalized, department, title, 
-          phone, email, website, address, note,
+          phone, email, website, address, note, social_links,
           company_summary, personal_summary, ai_sources_json, ai_status,
           original_image_url, thumbnail_url, ocr_raw_text, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).bind(
         cardUuid, user.email, body.name_prefix || null, body.full_name, body.first_name || null, body.last_name || null, body.name_suffix || null,
         body.organization || null, body.organization_en || null, organizationAlias, organizationNormalized, body.department || null, body.title || null,
-        body.phone || null, body.email || null, body.website || null, body.address || null, body.note || null,
+        body.phone || null, body.email || null, body.website || null, body.address || null, body.note || null, serializeSocialLinks(body.social_links),
         body.company_summary || null, body.personal_summary || null, aiSourcesJson, aiStatus,
         permanentUrl, thumbnailUrl, body.ocr_raw_text || null, now.toString()
       ).run();
@@ -373,7 +376,7 @@ export async function handleListCards(request: Request, env: Env): Promise<Respo
           SELECT
             uuid, name_prefix, full_name, first_name, last_name, name_suffix,
             organization, organization_en, organization_alias, department, title,
-            phone, email, website, address, note,
+            phone, email, website, address, note, social_links,
             company_summary, personal_summary, ai_sources_json, ai_status,
             original_image_url, thumbnail_url, created_at, updated_at,
             'own' as source,
@@ -387,7 +390,7 @@ export async function handleListCards(request: Request, env: Env): Promise<Respo
           SELECT
             rc.uuid, rc.name_prefix, rc.full_name, rc.first_name, rc.last_name, rc.name_suffix,
             rc.organization, rc.organization_en, rc.organization_alias, rc.department, rc.title,
-            rc.phone, rc.email, rc.website, rc.address, rc.note,
+            rc.phone, rc.email, rc.website, rc.address, rc.note, rc.social_links,
             rc.company_summary, rc.personal_summary, rc.ai_sources_json, rc.ai_status,
             rc.original_image_url, rc.thumbnail_url, rc.created_at, rc.updated_at,
             'shared' as source,
@@ -407,7 +410,7 @@ export async function handleListCards(request: Request, env: Env): Promise<Respo
           SELECT
             uuid, name_prefix, full_name, first_name, last_name, name_suffix,
             organization, organization_en, organization_alias, department, title,
-            phone, email, website, address, note,
+            phone, email, website, address, note, social_links,
             company_summary, personal_summary, ai_sources_json, ai_status,
             original_image_url, thumbnail_url, created_at, updated_at,
             'own' as source,
@@ -423,7 +426,7 @@ export async function handleListCards(request: Request, env: Env): Promise<Respo
           SELECT
             rc.uuid, rc.name_prefix, rc.full_name, rc.first_name, rc.last_name, rc.name_suffix,
             rc.organization, rc.organization_en, rc.organization_alias, rc.department, rc.title,
-            rc.phone, rc.email, rc.website, rc.address, rc.note,
+            rc.phone, rc.email, rc.website, rc.address, rc.note, rc.social_links,
             rc.company_summary, rc.personal_summary, rc.ai_sources_json, rc.ai_status,
             rc.original_image_url, rc.thumbnail_url, rc.created_at, rc.updated_at,
             'shared' as source,
@@ -447,7 +450,7 @@ export async function handleListCards(request: Request, env: Env): Promise<Respo
         SELECT
           uuid, name_prefix, full_name, first_name, last_name, name_suffix,
           organization, organization_en, organization_alias, department, title,
-          phone, email, website, address, note,
+          phone, email, website, address, note, social_links,
           company_summary, personal_summary, ai_sources_json, ai_status,
           original_image_url, thumbnail_url, created_at, updated_at,
           'own' as source,
@@ -461,7 +464,7 @@ export async function handleListCards(request: Request, env: Env): Promise<Respo
         SELECT
           rc.uuid, rc.name_prefix, rc.full_name, rc.first_name, rc.last_name, rc.name_suffix,
           rc.organization, rc.organization_en, rc.organization_alias, rc.department, rc.title,
-          rc.phone, rc.email, rc.website, rc.address, rc.note,
+          rc.phone, rc.email, rc.website, rc.address, rc.note, rc.social_links,
           rc.company_summary, rc.personal_summary, rc.ai_sources_json, rc.ai_status,
           rc.original_image_url, rc.thumbnail_url, rc.created_at, rc.updated_at,
           'shared' as source,
@@ -581,6 +584,7 @@ export async function handleUpdateCard(request: Request, env: Env, uuid: string)
     if (body.website !== undefined) { updates.push('website = ?'); values.push(body.website); }
     if (body.address !== undefined) { updates.push('address = ?'); values.push(body.address); }
     if (body.note !== undefined) { updates.push('note = ?'); values.push(body.note); }
+    if (body.social_links !== undefined) { updates.push('social_links = ?'); values.push(serializeSocialLinks(body.social_links)); }
     if (body.company_summary !== undefined) { updates.push('company_summary = ?'); values.push(body.company_summary); }
     if (body.personal_summary !== undefined) { updates.push('personal_summary = ?'); values.push(body.personal_summary); }
 
@@ -675,6 +679,7 @@ export async function handlePatchCard(request: Request, env: Env, uuid: string):
     if (body.website !== undefined) { updates.push('website = ?'); values.push(body.website); }
     if (body.address !== undefined) { updates.push('address = ?'); values.push(body.address); }
     if (body.note !== undefined) { updates.push('note = ?'); values.push(body.note); }
+    if (body.social_links !== undefined) { updates.push('social_links = ?'); values.push(serializeSocialLinks(body.social_links)); }
 
     // AI fields
     if (body.company_summary !== undefined) { updates.push('company_summary = ?'); values.push(body.company_summary); }

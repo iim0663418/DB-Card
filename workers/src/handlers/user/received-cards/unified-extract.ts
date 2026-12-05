@@ -8,6 +8,7 @@ import { jsonResponse, errorResponse } from '../../../utils/response';
 import { arrayBufferToBase64Chunked, retryWithBackoff, parseGeminiJSON, throwGeminiHttpError, mapGeminiError } from '../../../utils/ocr-helpers';
 import { checkAiExtractRateLimit } from '../../../middleware/rate-limit';
 import { geminiGenerateContent } from '../../../utils/gemini-client';
+import { normalizeSocialLinks, type SocialLinks } from './social-links';
 
 // Time budget (deliberately generous: Gemini vision + multi-query Google Search can be slow).
 // The frontend aborts at 360s (received-cards.js unifiedExtract timeoutMs), so the server total
@@ -33,6 +34,8 @@ interface UnifiedExtractResult {
   email: string | null;
   website: string | null;
   address: string | null;
+  // Social profiles printed on the card or found via search (platform -> URL/ID)
+  social_links: SocialLinks;
   
   // Enrich fields
   organization_alias: string[] | null;
@@ -70,6 +73,7 @@ export function normalizeUnifiedResult(raw: Record<string, unknown>): Omit<Unifi
     email: str(raw.email),
     website: str(raw.website),
     address: str(raw.address),
+    social_links: normalizeSocialLinks(raw.social_links),
     organization_alias: Array.isArray(raw.organization_alias)
       ? raw.organization_alias.filter((a): a is string => typeof a === 'string')
       : [],
@@ -146,6 +150,20 @@ async function performUnifiedExtract(
         type: ["string", "null"],
         description: "Address (full address with postal code, prioritize card information, preserve original language)"
       },
+      social_links: {
+        type: ["object", "null"],
+        description: "Social media profiles of THIS PERSON (not the company). Only include a platform when the handle/URL is printed on the card, or found in an inspected source that passes identity matching. Omit platforms with no evidence; never guess or construct a URL.",
+        properties: {
+          linkedin: { type: ["string", "null"], description: "LinkedIn profile URL (full https://)" },
+          line: { type: ["string", "null"], description: "LINE ID or LINE URL" },
+          facebook: { type: ["string", "null"], description: "Facebook profile URL (full https://)" },
+          instagram: { type: ["string", "null"], description: "Instagram profile URL (full https://)" },
+          twitter: { type: ["string", "null"], description: "Twitter/X profile URL (full https://)" },
+          youtube: { type: ["string", "null"], description: "YouTube channel URL (full https://)" },
+          github: { type: ["string", "null"], description: "GitHub profile URL (full https://)" },
+          signal: { type: ["string", "null"], description: "Signal handle or phone number" }
+        }
+      },
       company_summary: {
         type: ["string", "null"],
         description: "Organization summary (100-200 chars: industry, main business, founding year, scale, operational status. If department exists, explain its function)"
@@ -173,6 +191,7 @@ async function performUnifiedExtract(
 - If department exists: explain its function within the organization
 - personal_summary: see "Personal enrichment" below
 - Supplement missing website/address from official sources
+- social_links: put every social profile of the person into the matching social_links key (never into personal_summary, website, or note). Printed on the card → always include. Found via search → include only from a source that passes identity matching below; company/organization pages and same-name strangers must not be included. Use full https:// URLs.
 
 **Personal enrichment**
 

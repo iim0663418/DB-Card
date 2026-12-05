@@ -485,6 +485,7 @@ const CardUploadStateMachine = {
       email: optStr,
       website: optStr,
       address: optStr,
+      social_links: v => v == null || (typeof v === 'object' && !Array.isArray(v)),
       company_summary: optStr,
       personal_summary: optStr,
       sources: optArr
@@ -522,6 +523,7 @@ const CardUploadStateMachine = {
       email: rawData.email || '',
       website: rawData.website || '',
       address: rawData.address || '',
+      social_links: rawData.social_links || {},
       company_summary: rawData.company_summary || '',
       personal_summary: rawData.personal_summary || '',
       sources: Array.isArray(rawData.sources) ? rawData.sources : []
@@ -620,6 +622,7 @@ const CardUploadStateMachine = {
     safeSetValue('preview-website', data.website);
     safeSetValue('preview-address', data.address);
     safeSetValue('preview-note', data.note);
+    this.renderSocialInputs('preview-social-links', 'preview-social', data.social_links);
     
     // Safe handling of AI summaries
     const companySummaryEl = document.getElementById('preview-company-summary');
@@ -688,6 +691,7 @@ const CardUploadStateMachine = {
           website: document.getElementById('preview-website').value,
           address: document.getElementById('preview-address').value,
           note: document.getElementById('preview-note').value,
+          social_links: this.readSocialInputs('preview-social'),
           company_summary: data.company_summary,
           personal_summary: data.personal_summary,
           sources: data.sources,
@@ -2304,6 +2308,7 @@ const ReceivedCards = {
       this.renderDetailField('website', card.website, true);
       this.renderDetailField('address', card.address);
       this.renderDetailField('note', card.note);
+      this.renderDetailSocial(card.social_links);
       
       // 渲染更新時間
       if (card.updated_at) {
@@ -2355,6 +2360,80 @@ const ReceivedCards = {
     } catch (_error) {
       showToast('載入失敗', 'error');
     }
+  },
+
+  // ---- Social links (received_cards.social_links JSON: {platform: url/id}) ----
+  SOCIAL_FIELDS: [
+    ['linkedin', 'LinkedIn', 'https://linkedin.com/in/...'],
+    ['line', 'LINE', 'LINE ID / URL'],
+    ['facebook', 'Facebook', 'https://facebook.com/...'],
+    ['instagram', 'Instagram', 'https://instagram.com/...'],
+    ['twitter', 'X / Twitter', 'https://x.com/...'],
+    ['youtube', 'YouTube', 'https://youtube.com/@...'],
+    ['github', 'GitHub', 'https://github.com/...'],
+    ['signal', 'Signal', '+886912345678']
+  ],
+
+  parseSocialLinks(value) {
+    if (!value) return {};
+    if (typeof value === 'string') {
+      try { value = JSON.parse(value); } catch (_e) { return {}; }
+    }
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+  },
+
+  renderSocialInputs(containerId, idPrefix, links) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    const current = this.parseSocialLinks(links);
+    container.textContent = '';
+    for (const [key, label, placeholder] of this.SOCIAL_FIELDS) {
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.id = `${idPrefix}-${key}`;
+      input.placeholder = `${label}: ${placeholder}`;
+      input.setAttribute('aria-label', label);
+      input.value = typeof current[key] === 'string' ? current[key] : '';
+      input.className = 'w-full px-4 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-[var(--moda-accent)] transition-colors';
+      container.appendChild(input);
+    }
+  },
+
+  readSocialInputs(idPrefix) {
+    const out = {};
+    for (const [key] of this.SOCIAL_FIELDS) {
+      const el = document.getElementById(`${idPrefix}-${key}`);
+      const v = el ? el.value.trim() : '';
+      if (v) out[key] = v;
+    }
+    return out;
+  },
+
+  renderDetailSocial(value) {
+    const container = document.getElementById('detail-social-container');
+    const list = document.getElementById('detail-social');
+    if (!container || !list) return;
+    const links = this.parseSocialLinks(value);
+    list.textContent = '';
+    for (const [key, label] of this.SOCIAL_FIELDS) {
+      const v = links[key];
+      if (typeof v !== 'string' || !v) continue;
+      const li = document.createElement('li');
+      li.append(`${label}: `);
+      if (/^https?:\/\//i.test(v)) {
+        const a = document.createElement('a');
+        a.href = v;
+        a.textContent = v;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.className = 'text-blue-600 hover:underline break-all';
+        li.appendChild(a);
+      } else {
+        li.append(v);
+      }
+      list.appendChild(li);
+    }
+    container.classList.toggle('hidden', list.children.length === 0);
   },
 
   renderDetailField(fieldName, value, isLink = false) {
@@ -2751,6 +2830,7 @@ const ReceivedCards = {
     form.elements.website.value = card.website || '';
     form.elements.address.value = card.address || '';
     form.elements.notes.value = card.note || '';
+    this.renderSocialInputs('edit-social-links', 'edit-social', card.social_links);
     
     // AI 生成的摘要欄位
     if (form.elements.company_summary) {
@@ -2853,6 +2933,7 @@ const ReceivedCards = {
       website: form.elements.website.value.trim(),
       address: form.elements.address.value.trim(),
       notes: form.elements.notes.value.trim(),
+      social_links: this.readSocialInputs('edit-social'),
       company_summary: form.elements.company_summary?.value.trim() || '',
       personal_summary: form.elements.personal_summary?.value.trim() || ''
     };
@@ -2882,6 +2963,7 @@ const ReceivedCards = {
         website: formData.website,
         address: formData.address,
         note: formData.notes,
+        social_links: formData.social_links,
         company_summary: formData.company_summary || null,
         personal_summary: formData.personal_summary || null
       };

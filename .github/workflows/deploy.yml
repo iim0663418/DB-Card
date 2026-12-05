@@ -3,7 +3,7 @@ name: Deploy to Cloudflare Workers
 on:
   push:
     branches: [main]
-    paths: ['workers/**']
+    paths: ['workers/**', '.github/workflows/deploy.yml']
 
 jobs:
   test:
@@ -49,6 +49,9 @@ jobs:
       - name: Deploy to Staging
         uses: cloudflare/wrangler-action@v3
         with:
+          # Match workers/package-lock.json. Without this the action installs its own
+          # default (3.90.0), which ignores assets.run_worker_first and public/_headers.
+          wranglerVersion: "4.94.0"
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: workers

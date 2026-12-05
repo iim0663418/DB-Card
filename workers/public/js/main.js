@@ -1142,14 +1142,22 @@ window.addEventListener('resize', handleResize);
 
 function generateVCard(cardData) {
     // vCard 值跳脫函數
+    // 任何換行（\r\n、\r、\n）都轉成跳脫的 \n，其餘控制字元移除，
+    // 避免欄位值另起一行注入額外的 vCard 屬性
     const escapeVCardValue = (value) => {
         if (!value) return '';
-        return value
+        return String(value)
             .replace(/\\/g, '\\\\')
             .replace(/;/g, '\\;')
             .replace(/,/g, '\\,')
-            .replace(/\n/g, '\\n');
+            .replace(/\r\n|\r|\n/g, '\\n')
+            // eslint-disable-next-line no-control-regex -- stripping control characters is the point
+            .replace(/[\x00-\x1f\x7f]/g, '');
     };
+    // 不做逗號跳脫的值（電話、Email）：只移除控制字元，保留撥號暫停符號 ","
+    const stripVCardControls = (value) => String(value || '')
+        // eslint-disable-next-line no-control-regex -- stripping control characters is the point
+        .replace(/[\x00-\x1f\x7f]/g, '');
 
     // 嚴格語言取值：英文缺值不回退中文，避免語言污染（僅 vCard 內部使用，不影響外部 UI 渲染）
     const getLocalizedTextStrict = (value, language) => {
@@ -1227,7 +1235,7 @@ function generateVCard(cardData) {
 
     // EMAIL
     if (cardData.email) {
-        vcard += `EMAIL;TYPE=WORK:${cardData.email}\n`;
+        vcard += `EMAIL;TYPE=WORK:${stripVCardControls(cardData.email)}\n`;
     }
 
     // TEL
@@ -1237,13 +1245,13 @@ function generateVCard(cardData) {
         const tel = cardData.phone_ext
             ? phoneDialString(cardData.phone, cardData.phone_ext)
             : cardData.phone;
-        vcard += `TEL;TYPE=WORK:${tel}\n`;
+        vcard += `TEL;TYPE=WORK:${stripVCardControls(tel)}\n`;
     }
     if (cardData.fax) {
-        vcard += `TEL;TYPE=WORK,FAX:${String(cardData.fax).replace(/[\r\n]/g, '')}\n`;
+        vcard += `TEL;TYPE=WORK,FAX:${stripVCardControls(cardData.fax)}\n`;
     }
     if (cardData.mobile) {
-        vcard += `TEL;TYPE=CELL:${cardData.mobile}\n`;
+        vcard += `TEL;TYPE=CELL:${stripVCardControls(cardData.mobile)}\n`;
     }
 
     // URL - 組織／個人網站

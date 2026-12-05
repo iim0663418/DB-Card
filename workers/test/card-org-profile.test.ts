@@ -38,6 +38,7 @@ describe('validateOrgFields', () => {
     expect(validateOrgFields({ organization_zh: 42 })).toMatch(/string/);
     expect(validateOrgFields({ organization_en: 'x'.repeat(201) })).toMatch(/200/);
     expect(validateOrgFields({ organization_zh: '<script>alert(1)</script>' })).toMatch(/不安全/);
+    expect(validateOrgFields({ organization_en: 'Acme\rURL:https://evil.example' })).toMatch(/控制字元/);
   });
 });
 

@@ -23,6 +23,8 @@ export const LEGACY_ORG_PROFILE: OrgProfileId = 'moda';
 
 const MAX_ORG_LENGTH = 200;
 const UNSAFE_TEXT = /<script|<iframe|javascript:/i;
+// eslint-disable-next-line no-control-regex -- rejecting control characters is the point
+const CONTROL_CHARS = /[\x00-\x1f\x7f]/;
 
 export interface OrgFieldsInput {
   org_profile?: unknown;
@@ -55,6 +57,7 @@ export function validateOrgFields(body: OrgFieldsInput): string | null {
     if (typeof value !== 'string') return `${field} must be a string`;
     if (value.length > MAX_ORG_LENGTH) return `${field} must be at most ${MAX_ORG_LENGTH} characters`;
     if (UNSAFE_TEXT.test(value)) return `${field} 包含不安全內容`;
+    if (CONTROL_CHARS.test(value)) return `${field} 不可包含換行或控制字元`;
   }
   return null;
 }

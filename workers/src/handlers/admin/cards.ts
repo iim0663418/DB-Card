@@ -70,6 +70,12 @@ function validateProfileAndContactFields(cardData: any): string | null {
       return 'website URL 格式無效或包含不安全內容';
     }
   }
+  const org = cardData.organization;
+  const orgParts = typeof org === 'string' ? [org] : (org && typeof org === 'object' ? [org.zh, org.en] : []);
+  // eslint-disable-next-line no-control-regex -- rejecting control characters is the point
+  if (orgParts.some((v: unknown) => typeof v === 'string' && /[\x00-\x1f\x7f]/.test(v))) {
+    return 'organization 不可包含換行或控制字元';
+  }
   return validateContactFields(cardData);
 }
 

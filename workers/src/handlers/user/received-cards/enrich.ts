@@ -7,6 +7,7 @@ import { jsonResponse, errorResponse } from '../../../utils/response';
 import { throwGeminiHttpError } from '../../../utils/ocr-helpers';
 import { parseGeminiJsonResponse } from '../../../utils/gemini-client';
 import { geminiGenerateContent } from '../../../utils/gemini-client';
+import { sanitizeWebsite } from './website';
 
 interface EnrichRequest {
   upload_id?: string;      // Optional: for upload flow
@@ -126,7 +127,7 @@ async function performEnrichment(
     organization_full: str(result.organization_full),
     organization_en: str(result.organization_en),
     organization_alias: str(result.organization_alias),
-    website: str(result.website),
+    website: sanitizeWebsite(result.website),
     address: str(result.address)
   };
 }

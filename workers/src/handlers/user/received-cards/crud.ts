@@ -5,6 +5,7 @@
 // DELETE /api/user/received-cards/:uuid - Soft delete card
 
 import { serializeSocialLinks } from './social-links';
+import { normalizeWebsite } from './website';
 import type { Env } from '../../../types';
 import { verifyOAuth } from '../../../middleware/oauth';
 import { jsonResponse, errorResponse } from '../../../utils/response';
@@ -78,6 +79,12 @@ export async function handleSaveCard(request: Request, env: Env, ctx: ExecutionC
     
     if (!body.full_name) {
       return errorResponse('INVALID_REQUEST', 'full_name is required', 400);
+    }
+
+    // Validate before the upload is consumed, so a bad website does not burn the upload.
+    const website = normalizeWebsite(body.website);
+    if (!website.ok) {
+      return errorResponse('INVALID_WEBSITE', 'website must be an http(s) URL', 400);
     }
 
     const cardUuid = crypto.randomUUID();
@@ -221,7 +228,7 @@ export async function handleSaveCard(request: Request, env: Env, ctx: ExecutionC
       `).bind(
         cardUuid, user.email, body.name_prefix || null, body.full_name, body.first_name || null, body.last_name || null, body.name_suffix || null,
         body.organization || null, body.organization_en || null, organizationAlias, organizationNormalized, body.department || null, body.title || null,
-        body.phone || null, body.email || null, body.website || null, body.address || null, body.note || null, serializeSocialLinks(body.social_links),
+        body.phone || null, body.email || null, website.value, body.address || null, body.note || null, serializeSocialLinks(body.social_links),
         body.company_summary || null, body.personal_summary || null, aiSourcesJson, aiStatus,
         permanentUrl, thumbnailUrl, body.ocr_raw_text || null, now.toString()
       ).run();
@@ -581,7 +588,13 @@ export async function handleUpdateCard(request: Request, env: Env, uuid: string)
     if (body.title !== undefined) { updates.push('title = ?'); values.push(body.title); }
     if (body.phone !== undefined) { updates.push('phone = ?'); values.push(body.phone); }
     if (body.email !== undefined) { updates.push('email = ?'); values.push(body.email); }
-    if (body.website !== undefined) { updates.push('website = ?'); values.push(body.website); }
+    if (body.website !== undefined) {
+      const website = normalizeWebsite(body.website);
+      if (!website.ok) {
+        return errorResponse('INVALID_WEBSITE', 'website must be an http(s) URL', 400);
+      }
+      updates.push('website = ?'); values.push(website.value);
+    }
     if (body.address !== undefined) { updates.push('address = ?'); values.push(body.address); }
     if (body.note !== undefined) { updates.push('note = ?'); values.push(body.note); }
     if (body.social_links !== undefined) { updates.push('social_links = ?'); values.push(serializeSocialLinks(body.social_links)); }
@@ -676,7 +689,13 @@ export async function handlePatchCard(request: Request, env: Env, uuid: string):
     if (body.title !== undefined) { updates.push('title = ?'); values.push(body.title); }
     if (body.phone !== undefined) { updates.push('phone = ?'); values.push(body.phone); }
     if (body.email !== undefined) { updates.push('email = ?'); values.push(body.email); }
-    if (body.website !== undefined) { updates.push('website = ?'); values.push(body.website); }
+    if (body.website !== undefined) {
+      const website = normalizeWebsite(body.website);
+      if (!website.ok) {
+        return errorResponse('INVALID_WEBSITE', 'website must be an http(s) URL', 400);
+      }
+      updates.push('website = ?'); values.push(website.value);
+    }
     if (body.address !== undefined) { updates.push('address = ?'); values.push(body.address); }
     if (body.note !== undefined) { updates.push('note = ?'); values.push(body.note); }
     if (body.social_links !== undefined) { updates.push('social_links = ?'); values.push(serializeSocialLinks(body.social_links)); }

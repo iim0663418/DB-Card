@@ -9,6 +9,7 @@ import { arrayBufferToBase64Chunked, retryWithBackoff, parseGeminiJSON, throwGem
 import { checkAiExtractRateLimit } from '../../../middleware/rate-limit';
 import { geminiGenerateContent } from '../../../utils/gemini-client';
 import { normalizeSocialLinks, type SocialLinks } from './social-links';
+import { sanitizeWebsite } from './website';
 
 // Time budget (deliberately generous: Gemini vision + multi-query Google Search can be slow).
 // The frontend aborts at 360s (received-cards.js unifiedExtract timeoutMs), so the server total
@@ -71,7 +72,7 @@ export function normalizeUnifiedResult(raw: Record<string, unknown>): Omit<Unifi
     title: str(raw.title),
     phone: str(raw.phone),
     email: str(raw.email),
-    website: str(raw.website),
+    website: sanitizeWebsite(raw.website),
     address: str(raw.address),
     social_links: normalizeSocialLinks(raw.social_links),
     organization_alias: Array.isArray(raw.organization_alias)

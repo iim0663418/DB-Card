@@ -3,6 +3,7 @@
 
 import type { Env } from '../../types';
 import { generateVCard } from '../user/received-cards/vcard';
+import { normalizeWebsite } from '../user/received-cards/website';
 import { extractTagsFromOrganization } from '../../utils/tags';
 import { normalizeToTraditional } from '../../utils/chinese-converter';
 
@@ -401,7 +402,7 @@ export async function toolSaveReceivedCard(
     title?: string;
     phone?: string;
     email?: string;
-    website?: string;
+    website?: string | null;
     address?: string;
     note?: string;
     company_summary?: string;
@@ -421,6 +422,12 @@ export async function toolSaveReceivedCard(
 
   const lenErr = validateFieldLengths(args as Record<string, unknown>);
   if (lenErr) return textResult(lenErr);
+
+  if (args.website !== undefined) {
+    const website = normalizeWebsite(args.website);
+    if (!website.ok) return textResult('website must be an http(s) URL');
+    args = { ...args, website: website.value };
+  }
 
   const cardUuid = crypto.randomUUID();
   const now = Date.now();
@@ -531,7 +538,7 @@ export async function toolUpdateReceivedCard(
     title?: string;
     phone?: string;
     email?: string;
-    website?: string;
+    website?: string | null;
     address?: string;
     note?: string;
     company_summary?: string;
@@ -548,6 +555,12 @@ export async function toolUpdateReceivedCard(
 
   const lenErr = validateFieldLengths(args as Record<string, unknown>);
   if (lenErr) return textResult(lenErr);
+
+  if (args.website !== undefined) {
+    const website = normalizeWebsite(args.website);
+    if (!website.ok) return textResult('website must be an http(s) URL');
+    args = { ...args, website: website.value };
+  }
 
   const updatable = [
     'full_name', 'first_name', 'last_name', 'name_prefix', 'name_suffix',

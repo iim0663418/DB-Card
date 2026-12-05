@@ -2446,7 +2446,12 @@ const ReceivedCards = {
 
     if (value) {
       if (isLink) {
-        element.href = value;
+        // Only http(s) becomes a link; anything else (javascript:, data: …) stays plain text.
+        if (/^https?:\/\//i.test(value)) {
+          element.href = value;
+        } else {
+          element.removeAttribute('href');
+        }
         element.textContent = value;
       } else {
         element.textContent = value;
@@ -2901,8 +2906,8 @@ const ReceivedCards = {
 
   isValidURL(url) {
     try {
-      new URL(url);
-      return true;
+      const { protocol } = new URL(url);
+      return protocol === 'http:' || protocol === 'https:';
     } catch {
       return false;
     }

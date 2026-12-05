@@ -1770,7 +1770,7 @@ const ReceivedCards = {
     const isFiltered = this.currentKeyword || this.selectedTags.length > 0;
     if (this.hasMore && !isFiltered) {
       grid.insertAdjacentHTML('afterend', `<div id="load-more-container" class="col-span-full flex justify-center mt-6 mb-4">
-        <button type="button" data-rc-action="load-more" class="rc-load-more group flex items-center gap-2 px-8 py-3 rounded-xl font-bold text-sm tracking-wide transition-all" style="color: var(--moda-accent);"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>載入更多</button>
+        <button type="button" data-rc-action="load-more" class="rc-load-more group flex items-center gap-2 px-8 py-3 rounded-xl font-bold text-sm tracking-wide transition-all rc-accent-text"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>載入更多</button>
       </div>`);
     }
   },
@@ -1972,7 +1972,7 @@ const ReceivedCards = {
     const extraCount = visibleTags.length - maxTags;
     const tagHTML = visibleTags.slice(0, maxTags).map(tag => {
       const displayText = typeof tag === 'string' ? tag : tag.raw || tag.normalized;
-      return `<span class="px-2 py-1 rounded-full text-xs font-medium" style="background: rgba(104, 104, 172, 0.1); color: var(--moda-accent);">${this.escapeHTML(displayText)}</span>`;
+      return `<span class="px-2 py-1 rounded-full text-xs font-medium rc-chip-accent">${this.escapeHTML(displayText)}</span>`;
     }).join('');
     const extraHTML = extraCount > 0
       ? `<span class="px-2 py-1 rounded-full text-xs font-medium text-slate-400">+${extraCount}</span>`
@@ -1995,15 +1995,15 @@ const ReceivedCards = {
         </div>
         ${card.phone || card.email || card.website ? `
         <div class="space-y-2 text-sm text-slate-700">
-          ${card.phone ? `<div class="flex items-center gap-2"><i data-lucide="phone" class="w-4 h-4 flex-shrink-0" style="color: var(--moda-accent);"></i><span class="truncate">${this.escapeHTML(card.phone)}</span></div>` : ''}
-          ${card.email ? `<div class="flex items-center gap-2"><i data-lucide="mail" class="w-4 h-4 flex-shrink-0" style="color: var(--moda-accent);"></i><span class="truncate">${this.highlightText(card.email, keyword)}</span></div>` : ''}
-          ${card.website ? `<div class="flex items-center gap-2"><i data-lucide="globe" class="w-4 h-4 flex-shrink-0" style="color: var(--moda-accent);"></i><span class="truncate">${this.escapeHTML(card.website)}</span></div>` : ''}
+          ${card.phone ? `<div class="flex items-center gap-2"><i data-lucide="phone" class="w-4 h-4 flex-shrink-0"></i><span class="truncate">${this.escapeHTML(card.phone)}</span></div>` : ''}
+          ${card.email ? `<div class="flex items-center gap-2"><i data-lucide="mail" class="w-4 h-4 flex-shrink-0"></i><span class="truncate">${this.highlightText(card.email, keyword)}</span></div>` : ''}
+          ${card.website ? `<div class="flex items-center gap-2"><i data-lucide="globe" class="w-4 h-4 flex-shrink-0"></i><span class="truncate">${this.escapeHTML(card.website)}</span></div>` : ''}
         </div>
         ` : ''}
-        ${card.note ? `<p class="text-xs text-slate-500 italic truncate px-3 py-2 rounded-xl border border-white/20" style="background: rgba(255, 255, 255, 0.4);">${this.escapeHTML(card.note)}</p>` : ''}
+        ${card.note ? `<p class="text-xs text-slate-500 italic truncate px-3 py-2 rounded-xl border border-white/20 rc-chip-glass">${this.escapeHTML(card.note)}</p>` : ''}
         ${card.tags && card.tags.length > 0 || card.related_contacts > 0 ? `
         <div class="flex flex-wrap gap-2">
-          ${card.related_contacts > 0 ? `<span class="px-2 py-1 rounded-full text-xs font-medium" style="background: rgba(59, 130, 246, 0.1); color: #3b82f6;">相關聯絡人: ${card.related_contacts} 人</span>` : ''}
+          ${card.related_contacts > 0 ? `<span class="px-2 py-1 rounded-full text-xs font-medium rc-chip-blue">相關聯絡人: ${card.related_contacts} 人</span>` : ''}
           ${tagHTML}${extraHTML}
         </div>
         ` : ''}
@@ -2014,29 +2014,29 @@ const ReceivedCards = {
                    class="share-toggle sr-only"
                    data-card-uuid="${card.uuid}"
                    ${card.is_shared ? 'checked' : ''}>
-            <div class="toggle-switch" style="position: relative; width: 44px; height: 24px; background-color: ${card.is_shared ? '#3b82f6' : '#d1d5db'}; border-radius: 9999px; transition: background-color 0.3s;">
-              <div class="toggle-slider" style="position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; background-color: white; border-radius: 50%; transition: transform 0.3s; ${card.is_shared ? 'transform: translateX(20px);' : ''}"></div>
+            <div class="toggle-switch rc-toggle-switch${card.is_shared ? ' is-on' : ''}">
+              <div class="toggle-slider rc-toggle-slider"></div>
             </div>
             <span class="ms-3 text-sm font-medium text-gray-900" data-i18n="share-with-users">分享給其他使用者</span>
           </label>
           ` : `
-          <span class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold" style="background-color: #dbeafe; color: #1e40af;">
+          <span class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold rc-badge-shared">
             分享者: ${this.escapeHTML(card.shared_by || '')}
           </span>
           `}
         </div>`}
         <div class="grid grid-cols-${card.source === 'own' ? '3' : '2'} gap-2">
-          <button type="button" data-rc-action="view" data-uuid="${this.escapeAttr(card.uuid)}" class="card-action-btn py-3 px-4 rounded-xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2" style="background: var(--moda-accent); color: white;">
+          <button type="button" data-rc-action="view" data-uuid="${this.escapeAttr(card.uuid)}" class="card-action-btn py-3 px-4 rounded-xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 rc-btn-accent">
             <i data-lucide="info" class="w-4 h-4"></i>
             <span data-i18n="view-card">查看</span>
           </button>
-          ${card.source === 'own' ? `<button type="button" data-rc-action="edit" data-uuid="${this.escapeAttr(card.uuid)}" class="card-action-btn py-3 px-3 rounded-xl font-black transition-all flex items-center justify-center" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6;" title="編輯名片">
+          ${card.source === 'own' ? `<button type="button" data-rc-action="edit" data-uuid="${this.escapeAttr(card.uuid)}" class="card-action-btn py-3 px-3 rounded-xl font-black transition-all flex items-center justify-center rc-btn-blue" title="編輯名片">
             <i data-lucide="edit" class="w-5 h-5"></i>
           </button>` : ''}
-          <button type="button" data-rc-action="export-vcard" data-uuid="${this.escapeAttr(card.uuid)}" class="card-action-btn py-3 px-3 rounded-xl font-black transition-all flex items-center justify-center" style="background: rgba(16, 185, 129, 0.15); color: #10b981;" title="匯出 vCard">
+          <button type="button" data-rc-action="export-vcard" data-uuid="${this.escapeAttr(card.uuid)}" class="card-action-btn py-3 px-3 rounded-xl font-black transition-all flex items-center justify-center rc-btn-green" title="匯出 vCard">
             <i data-lucide="download" class="w-5 h-5"></i>
           </button>
-          ${card.source === 'own' ? `<button type="button" data-rc-action="delete" class="card-action-btn py-2.5 px-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2" style="background: rgba(239, 68, 68, 0.1); color: #ef4444;">
+          ${card.source === 'own' ? `<button type="button" data-rc-action="delete" class="card-action-btn py-2.5 px-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2 rc-btn-red">
             <i data-lucide="trash-2" class="w-4 h-4"></i>
             <span data-i18n="delete-card">刪除</span>
           </button>` : ''}
@@ -2712,10 +2712,10 @@ const ReceivedCards = {
       overlay.id = 'enrich-progress-overlay';
       overlay.style.cssText = 'position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 9999; display: flex; align-items: center; justify-content: center;';
       overlay.innerHTML = `
-        <div style="background: white; padding: 2rem; border-radius: 1rem; max-width: 400px; width: 90%;">
-          <div id="enrich-progress-message" style="font-size: 1rem; font-weight: bold; margin-bottom: 1rem; text-align: center;"></div>
-          <div style="background: #e5e7eb; height: 8px; border-radius: 4px; overflow: hidden;">
-            <div id="enrich-progress-bar" style="background: linear-gradient(90deg, #8b5cf6, #6366f1); height: 100%; transition: width 0.3s;"></div>
+        <div class="rc-progress-card">
+          <div class="rc-progress-msg" id="enrich-progress-message"></div>
+          <div class="rc-progress-track">
+            <div class="rc-progress-bar" id="enrich-progress-bar"></div>
           </div>
         </div>
       `;

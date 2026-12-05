@@ -670,8 +670,8 @@ export default {
           const contentType = asset.headers.get('content-type');
           if (contentType?.includes('text/html')) {
             let html = await asset.text();
-            // Add nonce to all script tags
-            html = html.replace(/<script/g, `<script nonce="${nonce}"`);
+            // Add nonce to every <script> and <style> element
+            html = html.replace(/<(script|style)(?=[\s>])/g, `<$1 nonce="${nonce}"`);
             // Keep the asset's Content-Type; drop its CSP (replaced below) and the
             // validators/length of the original body, which no longer match.
             const htmlHeaders = new Headers({ 'Content-Type': contentType });

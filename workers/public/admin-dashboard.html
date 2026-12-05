@@ -120,6 +120,17 @@
                 padding-right: max(2rem, env(safe-area-inset-right));
             }
         }
+        /* Former inline style attributes (CSP style-src has no 'unsafe-inline').
+           JS still shows/sizes these through element.style, which overrides them. */
+        .ad-hidden { display: none; }
+        .ad-w-0 { width: 0%; }
+        .ad-chart { max-height: 200px; }
+        .ad-skel-avatar { width: 56px; height: 56px; border-radius: 12px; }
+        .ad-skel-w200 { width: 200px; }
+        .ad-skel-w300 { width: 300px; }
+        .ad-skel-w150 { width: 150px; }
+        .ad-zoom-box { max-width: 90vw; max-height: 80vh; }
+        .ad-zoom-img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
     </style>
 </head>
 <body class="p-4 lg:p-8">
@@ -508,8 +519,8 @@
                                 <div>
                                     <h3 id="prev-name" class="text-3xl font-black text-slate-900 italic">王小明</h3>
                                     <p id="prev-title" class="text-moda font-bold text-[10px] uppercase tracking-[0.2em] mt-2">部長</p>
-                                    <p id="prev-organization" class="text-sm font-bold text-slate-700 mt-2 truncate" style="display:none;"></p>
-                                    <p id="prev-department" class="text-sm text-slate-500 mt-1 flex items-center gap-1 justify-center" style="display:none;">
+                                    <p id="prev-organization" class="text-sm font-bold text-slate-700 mt-2 truncate ad-hidden"></p>
+                                    <p id="prev-department" class="text-sm text-slate-500 mt-1 flex items-center gap-1 justify-center ad-hidden">
                                         <i data-lucide="briefcase" class="w-3 h-3 flex-shrink-0"></i>
                                         <span id="prev-department-text" class="truncate max-w-[200px]">---</span>
                                     </p>
@@ -532,19 +543,19 @@
                                     <i data-lucide="phone" class="w-4 h-4 text-moda opacity-60"></i>
                                     <span id="prev-phone" class="text-[10px] font-bold text-slate-600 truncate">---</span>
                                 </div>
-                                <div id="prev-fax-container" class="bg-slate-50 p-4 rounded-2xl flex items-center gap-4 text-left mt-2" style="display:none;">
+                                <div id="prev-fax-container" class="bg-slate-50 p-4 rounded-2xl flex items-center gap-4 text-left mt-2 ad-hidden">
                                     <i data-lucide="printer" class="w-4 h-4 text-moda opacity-60"></i>
                                     <span id="prev-fax" class="text-[10px] font-bold text-slate-600 truncate">---</span>
                                 </div>
-                                <div id="prev-tax-id-container" class="bg-slate-50 p-4 rounded-2xl flex items-center gap-4 text-left mt-2" style="display:none;">
+                                <div id="prev-tax-id-container" class="bg-slate-50 p-4 rounded-2xl flex items-center gap-4 text-left mt-2 ad-hidden">
                                     <i data-lucide="building-2" class="w-4 h-4 text-moda opacity-60"></i>
                                     <span id="prev-tax-id" class="text-[10px] font-bold text-slate-600 truncate">---</span>
                                 </div>
-                                <div id="prev-web-container" class="bg-slate-50 p-4 rounded-2xl flex items-center gap-4 text-left mt-2" style="display:none;">
+                                <div id="prev-web-container" class="bg-slate-50 p-4 rounded-2xl flex items-center gap-4 text-left mt-2 ad-hidden">
                                     <i data-lucide="globe" class="w-4 h-4 text-moda opacity-60"></i>
                                     <span id="prev-web" class="text-[10px] font-bold text-slate-600 truncate">---</span>
                                 </div>
-                                <div id="prev-mobile-container" class="bg-slate-50 p-4 rounded-2xl flex items-center gap-4 text-left mt-2" style="display:none;">
+                                <div id="prev-mobile-container" class="bg-slate-50 p-4 rounded-2xl flex items-center gap-4 text-left mt-2 ad-hidden">
                                     <i data-lucide="smartphone" class="w-4 h-4 text-moda opacity-60"></i>
                                     <span id="prev-mobile" class="text-[10px] font-bold text-slate-600 truncate">---</span>
                                 </div>
@@ -629,7 +640,7 @@
                     <!-- 上傳進度 -->
                     <div id="upload-progress" class="hidden">
                         <div class="bg-slate-200 rounded-full h-2 overflow-hidden">
-                            <div id="progress-bar" class="bg-moda h-full transition-all duration-300" style="width: 0%"></div>
+                            <div id="progress-bar" class="bg-moda h-full transition-all duration-300 ad-w-0"></div>
                         </div>
                         <p class="text-xs text-slate-500 mt-2 text-center">上傳中...</p>
                     </div>
@@ -788,7 +799,7 @@
                                 <option value="168">7d</option>
                             </select>
                         </div>
-                        <canvas id="timeline-chart" class="w-full" style="max-height: 200px;"></canvas>
+                        <canvas id="timeline-chart" class="w-full ad-chart"></canvas>
                     </div>
                 </div>
 
@@ -1147,7 +1158,7 @@ wrangler secret delete OLD_KEK
                 </div>
                 <div>
                     <p class="text-[10px] font-bold text-slate-400 uppercase mb-3">Event Type Distribution</p>
-                    <canvas id="ip-detail-chart" style="max-height: 200px;"></canvas>
+                    <canvas class="ad-chart" id="ip-detail-chart"></canvas>
                 </div>
                 <div id="ip-detail-unblock-section" class="hidden">
                     <button data-action="handleUnblockIP" class="w-full py-3 bg-green-600 text-white rounded-xl font-bold hover:bg-green-700">Unblock IP</button>

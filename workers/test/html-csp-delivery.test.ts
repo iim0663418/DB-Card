@@ -8,10 +8,12 @@ import worker from '../src/index';
 import wranglerToml from '../wrangler.toml?raw';
 
 const pages = import.meta.glob('../public/*.html', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
+const scripts = import.meta.glob(['../public/js/**/*.js', '!../public/js/**/*.min.js'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 
 const PAGE_HTML = `<!DOCTYPE html><html><head>
 <script src="/js/a.js"></script>
 <script>window.inline = 1</script>
+<style>p { color: red }</style>
 </head><body><p>x</p></body></html>`;
 
 function mockEnv(assetRequests: Request[]) {
@@ -58,9 +60,13 @@ describe('HTML pages served by the Worker', () => {
     const nonce = /'nonce-([^']+)'/.exec(scriptSrc)?.[1];
     expect(nonce).toBeTruthy();
 
-    // every <script> carries the header's nonce
-    const tags = body.match(/<script[^>]*>/g) ?? [];
-    expect(tags).toHaveLength(2);
+    const styleSrc = csp.split(';').find(d => d.trim().startsWith('style-src')) ?? '';
+    expect(styleSrc).not.toContain('unsafe-inline');
+    expect(styleSrc).toContain(`'nonce-${nonce}'`);
+
+    // every <script> and <style> carries the header's nonce
+    const tags = body.match(/<(script|style)[^>]*>/g) ?? [];
+    expect(tags).toHaveLength(3);
     for (const tag of tags) expect(tag).toContain(`nonce="${nonce}"`);
   });
 
@@ -98,7 +104,20 @@ describe('wrangler.toml routes every HTML page through the Worker', () => {
     }
   });
 
-  it.each(Object.entries(pages))('%s has no inline event handlers', (_path, html) => {
+  it.each(Object.entries(pages))('%s has no inline event handlers or style attributes', (_path, html) => {
     expect(html).not.toMatch(/<[^>]+\son[a-z]+\s*=/i);
+    expect(html).not.toMatch(/<[^>]+\sstyle\s*=/i);
+  });
+});
+
+describe('frontend scripts build no markup the CSP would block', () => {
+  it('finds the scripts', () => {
+    expect(Object.keys(scripts).length).toBeGreaterThan(10);
+  });
+
+  it.each(Object.entries(scripts))('%s', (_path, js) => {
+    // style="…" / onclick="…" inside HTML strings handed to innerHTML and friends
+    expect(js).not.toMatch(/<[a-z][^<>]*\sstyle\s*=\s*\\?["']/i);
+    expect(js).not.toMatch(/<[a-z][^<>]*\son[a-z]+\s*=\s*\\?["']/i);
   });
 });

@@ -9,7 +9,7 @@ const i18n = {
   'install-title': { 'zh': '加到主畫面', 'en': 'Add to Home Screen' },
   'install-subtitle': { 'zh': '隨時打開，立即分享', 'en': 'Quick access, instant sharing' },
   'ios-guide-title': { 'zh': 'iOS Safari 安裝步驟', 'en': 'iOS Safari Installation' },
-  'ios-guide-text': { 'zh': '點選 <svg style="display:inline;width:1rem;height:1rem;vertical-align:middle" fill="currentColor" viewBox="0 0 24 24"><path d="M16 5l-1.42 1.42-1.59-1.59V16h-1.98V4.83L9.42 6.42 8 5l4-4 4 4zm4 5v11c0 1.1-.9 2-2 2H6c-1.11 0-2-.9-2-2V10c0-1.11.89-2 2-2h3v2H6v11h12V10h-3V8h3c1.1 0 2 .89 2 2z"/></svg> → 加入主畫面 → 完成', 'en': 'Tap <svg style="display:inline;width:1rem;height:1rem;vertical-align:middle" fill="currentColor" viewBox="0 0 24 24"><path d="M16 5l-1.42 1.42-1.59-1.59V16h-1.98V4.83L9.42 6.42 8 5l4-4 4 4zm4 5v11c0 1.1-.9 2-2 2H6c-1.11 0-2-.9-2-2V10c0-1.11.89-2 2-2h3v2H6v11h12V10h-3V8h3c1.1 0 2 .89 2 2z"/></svg> → Add to Home Screen → Done' },
+  'ios-guide-text': { 'zh': '點選 <svg class="qr-icon-inline" fill="currentColor" viewBox="0 0 24 24"><path d="M16 5l-1.42 1.42-1.59-1.59V16h-1.98V4.83L9.42 6.42 8 5l4-4 4 4zm4 5v11c0 1.1-.9 2-2 2H6c-1.11 0-2-.9-2-2V10c0-1.11.89-2 2-2h3v2H6v11h12V10h-3V8h3c1.1 0 2 .89 2 2z"/></svg> → 加入主畫面 → 完成', 'en': 'Tap <svg class="qr-icon-inline" fill="currentColor" viewBox="0 0 24 24"><path d="M16 5l-1.42 1.42-1.59-1.59V16h-1.98V4.83L9.42 6.42 8 5l4-4 4 4zm4 5v11c0 1.1-.9 2-2 2H6c-1.11 0-2-.9-2-2V10c0-1.11.89-2 2-2h3v2H6v11h12V10h-3V8h3c1.1 0 2 .89 2 2z"/></svg> → Add to Home Screen → Done' },
   'chrome-warning': { 'zh': '⚠️ 需要使用 Safari', 'en': '⚠️ Safari Required' },
   'chrome-text': { 'zh': 'Chrome 不支援此功能，將自動切換到 Safari 瀏覽器', 'en': 'Chrome does not support this feature. Will switch to Safari' },
   'open-safari': { 'zh': '在 Safari 中打開', 'en': 'Open in Safari' },
@@ -126,7 +126,7 @@ async function copyLink(event) {
     await navigator.clipboard.writeText(url);
     const btn = event.target.closest('button');
     const originalHTML = btn.innerHTML;
-    btn.innerHTML = '<i data-lucide="check" style="width:1rem;height:1rem;display:inline-block;vertical-align:middle;margin-right:0.5rem"></i>已複製';
+    btn.innerHTML = '<i data-lucide="check"></i>已複製';
     window.initIcons();
     setTimeout(() => {
       btn.innerHTML = originalHTML;

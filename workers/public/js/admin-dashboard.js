@@ -852,11 +852,11 @@ const logger = {
                 const skeletonCard = document.createElement('div');
                 skeletonCard.className = 'glass-surface p-6 rounded-2xl flex items-center gap-6';
                 skeletonCard.innerHTML = DOMPurify.sanitize(`
-                    <div class="skeleton" style="width: 56px; height: 56px; border-radius: 12px;"></div>
+                    <div class="skeleton ad-skel-avatar"></div>
                     <div class="flex-1 space-y-2">
-                        <div class="skeleton skeleton-text" style="width: 200px;"></div>
-                        <div class="skeleton skeleton-text" style="width: 300px;"></div>
-                        <div class="skeleton skeleton-text" style="width: 150px;"></div>
+                        <div class="skeleton skeleton-text ad-skel-w200"></div>
+                        <div class="skeleton skeleton-text ad-skel-w300"></div>
+                        <div class="skeleton skeleton-text ad-skel-w150"></div>
                     </div>
                     <div class="flex gap-2">
                         <div class="skeleton skeleton-badge"></div>
@@ -3071,10 +3071,9 @@ const logger = {
                             </button>
                         </div>
                     </div>
-                    <div id="panzoom-container" class="overflow-hidden flex-1 flex items-center justify-center" style="max-width: 90vw; max-height: 80vh;">
-                        <img id="panzoom-image" src="${detailUrl}" 
-                             alt="Asset" 
-                             style="max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain;">
+                    <div id="panzoom-container" class="overflow-hidden flex-1 flex items-center justify-center ad-zoom-box">
+                        <img class="ad-zoom-img" id="panzoom-image" src="${detailUrl}"
+                             alt="Asset">
                     </div>
                 </div>
             `;

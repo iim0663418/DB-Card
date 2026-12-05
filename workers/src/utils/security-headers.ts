@@ -16,11 +16,12 @@ export function generateNonce(): string {
 export function addSecurityHeaders(response: Response, nonce: string): Response {
   const headers = new Headers(response.headers);
 
-  // Content Security Policy (with nonce for scripts, unsafe-inline for styles due to static HTML)
+  // Content Security Policy: inline <script>/<style> need this request's nonce (src/index.ts adds it
+  // to served pages); no 'unsafe-inline', so style="…" attributes and inline handlers are blocked.
   headers.set('Content-Security-Policy',
     "default-src 'self'; " +
     `script-src 'self' 'nonce-${nonce}' cdn.tailwindcss.com cdn.jsdelivr.net static.cloudflareinsights.com; ` +
-    "style-src 'self' 'unsafe-inline' fonts.googleapis.com cdn.tailwindcss.com; " +
+    `style-src 'self' 'nonce-${nonce}' fonts.googleapis.com cdn.tailwindcss.com; ` +
     "font-src 'self' fonts.gstatic.com; " +
     "img-src 'self' data: https://cdn.jsdelivr.net https://static.cloudflareinsights.com https://*.googleusercontent.com https://*.r2.cloudflarestorage.com https://www.gstatic.com; " +
     "connect-src 'self' https://oauth2.googleapis.com https://www.googleapis.com accounts.google.com cloudflareinsights.com; " +

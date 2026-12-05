@@ -1411,7 +1411,7 @@ async function generateQRCode(targetId) {
             const errorMsg = currentLanguage === 'zh'
                 ? 'QR Code 功能載入中，請稍後再試'
                 : 'QR Code loading, please try again';
-            qrContainer.innerHTML = `<div style="padding: 16px; text-align: center; color: #666;">${errorMsg}</div>`;
+            qrContainer.innerHTML = `<div class="cd-qr-error">${errorMsg}</div>`;
             return;
         }
 

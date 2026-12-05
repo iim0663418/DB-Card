@@ -197,6 +197,36 @@
         @media (min-width: 768px) {
             #app-header { padding-top: max(1.5rem, env(safe-area-inset-top)); }
         }
+        /* Former inline style attributes (CSP style-src has no 'unsafe-inline').
+           JS still shows/updates these through element.style, which overrides them. */
+        .up-glow-bg { background: var(--moda-glow); }
+        .up-accent-text { color: var(--moda-accent); }
+        .up-accent-bg { background: var(--moda-accent); }
+        .up-accent-gradient { background: linear-gradient(135deg, var(--moda-accent) 0%, #8b8bc8 100%); }
+        .up-spinner { border-color: var(--moda-accent); border-top-color: transparent; }
+        .up-hidden { display: none; }
+        .up-consent-dialog { height: 90vh; height: 90dvh; }
+        .up-consent-scroll { flex: 1 1 0; min-height: 0; }
+        .up-consent-agree { background-color: #2563eb; color: white; }
+
+        /* Received cards (public/js/modules/received-cards.js templates) */
+        .rc-accent-text { color: var(--moda-accent); }
+        .rc-chip-accent { background: rgba(104, 104, 172, 0.1); color: var(--moda-accent); }
+        .rc-chip-glass { background: rgba(255, 255, 255, 0.4); }
+        .rc-chip-blue { background: rgba(59, 130, 246, 0.1); color: #3b82f6; }
+        .rc-badge-shared { background-color: #dbeafe; color: #1e40af; }
+        .rc-btn-accent { background: var(--moda-accent); color: white; }
+        .rc-btn-blue { background: rgba(59, 130, 246, 0.15); color: #3b82f6; }
+        .rc-btn-green { background: rgba(16, 185, 129, 0.15); color: #10b981; }
+        .rc-btn-red { background: rgba(239, 68, 68, 0.1); color: #ef4444; }
+        .rc-toggle-switch { position: relative; width: 44px; height: 24px; background-color: #d1d5db; border-radius: 9999px; transition: background-color 0.3s; }
+        .rc-toggle-switch.is-on { background-color: #3b82f6; }
+        .rc-toggle-slider { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; background-color: white; border-radius: 50%; transition: transform 0.3s; }
+        .rc-toggle-switch.is-on .rc-toggle-slider { transform: translateX(20px); }
+        .rc-progress-card { background: white; padding: 2rem; border-radius: 1rem; max-width: 400px; width: 90%; }
+        .rc-progress-msg { font-size: 1rem; font-weight: bold; margin-bottom: 1rem; text-align: center; }
+        .rc-progress-track { background: #e5e7eb; height: 8px; border-radius: 4px; overflow: hidden; }
+        .rc-progress-bar { background: linear-gradient(90deg, #8b5cf6, #6366f1); height: 100%; transition: width 0.3s; }
     </style>
 </head>
 <body class="flex flex-col items-center min-h-dvh p-4 lg:p-8">
@@ -327,13 +357,13 @@
             <!-- Received Cards Section -->
             <div class="glass-panel p-6 lg:p-8 rounded-xl lg:rounded-2xl space-y-6">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background: var(--moda-glow);">
-                        <i data-lucide="contact" class="w-5 h-5" style="color: var(--moda-accent);"></i>
+                    <div class="w-10 h-10 rounded-xl flex items-center justify-center up-glow-bg">
+                        <i data-lucide="contact" class="w-5 h-5"></i>
                     </div>
                     <h3 class="text-lg font-black text-slate-900" data-i18n="received-cards-title">收到的名片</h3>
                 </div>
                 <p class="text-sm text-slate-600" data-i18n="received-cards-description">拍照上傳名片，AI 自動辨識並整理。管理您收到的所有名片</p>
-                <button data-action="show-received-cards" class="w-full py-4 text-white rounded-xl font-bold hover:shadow-lg transition-all text-sm flex items-center justify-center gap-2" style="background: linear-gradient(135deg, var(--moda-accent) 0%, #8b8bc8 100%);">
+                <button data-action="show-received-cards" class="w-full py-4 text-white rounded-xl font-bold hover:shadow-lg transition-all text-sm flex items-center justify-center gap-2 up-accent-gradient">
                     <i data-lucide="camera" class="w-4 h-4"></i>
                     <span data-i18n="received-cards-open">開啟名片夾</span>
                 </button>
@@ -354,8 +384,8 @@
 
             <!-- Upload Area -->
             <div id="upload-area" class="glass-panel p-12 rounded-xl border-2 border-dashed border-slate-300 hover:border-[var(--moda-accent)] transition-all cursor-pointer text-center space-y-4">
-                <div class="w-16 h-16 rounded-full flex items-center justify-center mx-auto" style="background: var(--moda-glow);">
-                    <i data-lucide="camera" class="w-8 h-8" style="color: var(--moda-accent);"></i>
+                <div class="w-16 h-16 rounded-full flex items-center justify-center mx-auto up-glow-bg">
+                    <i data-lucide="camera" class="w-8 h-8"></i>
                 </div>
                 <div>
                     <p class="text-lg font-bold text-slate-900" data-i18n="upload-title">拍照或上傳名片</p>
@@ -370,7 +400,7 @@
             <!-- AI Processing -->
             <div id="ai-processing" class="hidden glass-panel p-8 rounded-xl space-y-6">
                 <div class="flex items-center justify-center gap-3">
-                    <div class="animate-spin w-6 h-6 border-3 border-t-transparent rounded-full" style="border-color: var(--moda-accent); border-top-color: transparent;"></div>
+                    <div class="animate-spin w-6 h-6 border-3 border-t-transparent rounded-full up-spinner"></div>
                     <p class="text-lg font-bold" data-i18n="ai-processing">AI 處理中...</p>
                 </div>
                 <div class="flex justify-between items-center gap-4">
@@ -526,8 +556,8 @@
         <div id="preview-modal" class="modal-backdrop hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
             <div class="modal-content p-4 sm:p-8 rounded-2xl sm:rounded-xl max-w-2xl w-full max-h-[90dvh] overflow-y-auto space-y-4 sm:space-y-6">
                 <div class="flex items-center gap-3">
-                    <div class="w-12 h-12 rounded-full flex items-center justify-center" style="background: var(--moda-glow);">
-                        <i data-lucide="check-circle" class="w-6 h-6" style="color: var(--moda-accent);"></i>
+                    <div class="w-12 h-12 rounded-full flex items-center justify-center up-glow-bg">
+                        <i data-lucide="check-circle" class="w-6 h-6"></i>
                     </div>
                     <h3 class="text-xl font-black tracking-tight" data-i18n="preview-title">確認名片資訊</h3>
                 </div>
@@ -604,8 +634,8 @@
                     </div>
                 </div>
 
-                <div id="ai-summary-section" class="hidden p-4 rounded-2xl space-y-3" style="background: var(--moda-glow);">
-                    <p class="text-xs font-black uppercase tracking-widest" style="color: var(--moda-accent);">AI 生成摘要</p>
+                <div id="ai-summary-section" class="hidden p-4 rounded-2xl space-y-3 up-glow-bg">
+                    <p class="text-xs font-black uppercase tracking-widest up-accent-text">AI 生成摘要</p>
                     <div>
                         <p class="text-xs font-bold text-slate-500 mb-1">組織介紹</p>
                         <p id="preview-company-summary" class="text-sm text-slate-700"></p>
@@ -620,7 +650,7 @@
 
                 <div class="flex gap-3">
                     <button data-action="upload-reset" class="flex-1 py-4 bg-slate-100 text-slate-700 rounded-2xl font-black uppercase tracking-wider hover:bg-slate-200 transition-colors">取消</button>
-                    <button id="preview-save-btn" class="flex-1 py-4 text-white rounded-2xl font-black uppercase tracking-wider hover:opacity-90 transition-all" style="background: var(--moda-accent);">儲存</button>
+                    <button id="preview-save-btn" class="flex-1 py-4 text-white rounded-2xl font-black uppercase tracking-wider hover:opacity-90 transition-all up-accent-bg">儲存</button>
                 </div>
             </div>
         </div>
@@ -647,8 +677,8 @@
         <div id="qrCodeModal" class="modal-backdrop hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
             <div class="modal-content p-4 sm:p-8 rounded-2xl sm:rounded-xl max-w-md w-full space-y-4 sm:space-y-6">
                 <div class="flex items-center gap-3">
-                    <div class="w-12 h-12 rounded-full flex items-center justify-center" style="background: var(--moda-glow);">
-                        <i data-lucide="qr-code" class="w-6 h-6" style="color: var(--moda-accent);"></i>
+                    <div class="w-12 h-12 rounded-full flex items-center justify-center up-glow-bg">
+                        <i data-lucide="qr-code" class="w-6 h-6"></i>
                     </div>
                     <h3 class="text-xl font-black tracking-tight">名片 QR Code</h3>
                 </div>
@@ -661,7 +691,7 @@
                 <!-- 按鈕 -->
                 <div class="flex gap-3">
                     <button id="closeQRCode" class="flex-1 py-4 bg-slate-100 text-slate-700 rounded-2xl font-black uppercase tracking-wider hover:bg-slate-200 transition-colors">關閉</button>
-                    <button id="downloadQRCode" class="flex-1 py-4 text-white rounded-2xl font-black uppercase tracking-wider hover:opacity-90 transition-all" style="background: var(--moda-accent);">下載 QR Code</button>
+                    <button id="downloadQRCode" class="flex-1 py-4 text-white rounded-2xl font-black uppercase tracking-wider hover:opacity-90 transition-all up-accent-bg">下載 QR Code</button>
                 </div>
             </div>
         </div>
@@ -754,8 +784,8 @@
         <div id="editCardModal" class="modal-backdrop hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
             <div class="modal-content p-4 sm:p-8 rounded-2xl sm:rounded-xl max-w-2xl w-full max-h-[90dvh] overflow-y-auto space-y-4 sm:space-y-6">
                 <div class="flex items-center gap-3">
-                    <div class="w-12 h-12 rounded-full flex items-center justify-center" style="background: var(--moda-glow);">
-                        <i data-lucide="edit" class="w-6 h-6" style="color: var(--moda-accent);"></i>
+                    <div class="w-12 h-12 rounded-full flex items-center justify-center up-glow-bg">
+                        <i data-lucide="edit" class="w-6 h-6"></i>
                     </div>
                     <h2 class="text-xl font-semibold text-slate-900" data-i18n="edit-card-title">編輯名片</h2>
                 </div>
@@ -1185,8 +1215,8 @@
                         <div>
                             <h3 id="prev-name" class="text-2xl font-black italic">---</h3>
                             <p id="prev-title" class="text-moda font-bold text-xs uppercase tracking-widest mt-2">---</p>
-                            <p id="prev-organization" class="text-sm font-bold text-slate-700 mt-2 truncate" style="display:none;"></p>
-                            <p id="prev-department" class="text-sm text-slate-500 mt-1 flex items-center gap-1 justify-center" style="display:none;">
+                            <p id="prev-organization" class="text-sm font-bold text-slate-700 mt-2 truncate up-hidden"></p>
+                            <p id="prev-department" class="text-sm text-slate-500 mt-1 flex items-center gap-1 justify-center up-hidden">
                                 <i data-lucide="briefcase" class="w-3 h-3 flex-shrink-0"></i>
                                 <span id="prev-department-text" class="truncate max-w-[200px]">---</span>
                             </p>
@@ -1216,25 +1246,25 @@
                         </div>
 
                         <!-- Fax -->
-                        <div id="prev-fax-container" class="bg-slate-50 p-3 rounded-xl flex items-center gap-3 text-left mt-2" style="display:none;">
+                        <div id="prev-fax-container" class="bg-slate-50 p-3 rounded-xl flex items-center gap-3 text-left mt-2 up-hidden">
                             <i data-lucide="printer" class="w-4 h-4 text-moda opacity-60"></i>
                             <span id="prev-fax" class="text-xs font-bold text-slate-600 truncate">---</span>
                         </div>
 
                         <!-- Tax ID -->
-                        <div id="prev-tax-id-container" class="bg-slate-50 p-3 rounded-xl flex items-center gap-3 text-left mt-2" style="display:none;">
+                        <div id="prev-tax-id-container" class="bg-slate-50 p-3 rounded-xl flex items-center gap-3 text-left mt-2 up-hidden">
                             <i data-lucide="building-2" class="w-4 h-4 text-moda opacity-60"></i>
                             <span id="prev-tax-id" class="text-xs font-bold text-slate-600 truncate">---</span>
                         </div>
 
                         <!-- Web -->
-                        <div id="prev-web-container" class="bg-slate-50 p-3 rounded-xl flex items-center gap-3 text-left mt-2" style="display:none;">
+                        <div id="prev-web-container" class="bg-slate-50 p-3 rounded-xl flex items-center gap-3 text-left mt-2 up-hidden">
                             <i data-lucide="globe" class="w-4 h-4 text-moda opacity-60"></i>
                             <span id="prev-web" class="text-xs font-bold text-slate-600 truncate">---</span>
                         </div>
 
                         <!-- Mobile -->
-                        <div id="prev-mobile-container" class="bg-slate-50 p-3 rounded-xl flex items-center gap-3 text-left mt-2" style="display:none;">
+                        <div id="prev-mobile-container" class="bg-slate-50 p-3 rounded-xl flex items-center gap-3 text-left mt-2 up-hidden">
                             <i data-lucide="smartphone" class="w-4 h-4 text-moda opacity-60"></i>
                             <span id="prev-mobile" class="text-xs font-bold text-slate-600 truncate">---</span>
                         </div>
@@ -1255,7 +1285,7 @@
 
     <!-- Consent Modal (First-time / Version Update) -->
     <div id="consent-modal" class="hidden fixed inset-0 z-[250] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-        <div class="relative bg-white rounded-2xl shadow-2xl max-w-2xl w-full flex flex-col overflow-hidden" style="height: 90vh; height: 90dvh;">
+        <div class="relative bg-white rounded-2xl shadow-2xl max-w-2xl w-full flex flex-col overflow-hidden up-consent-dialog">
             <!-- Header -->
             <div class="p-6 border-b border-slate-200">
                 <div class="flex items-center gap-3 mb-2">
@@ -1272,7 +1302,7 @@
             </div>
 
             <!-- Scrollable Content -->
-            <div id="consent-content-scroll" class="overflow-y-auto p-6 space-y-6" style="flex: 1 1 0; min-height: 0;">
+            <div id="consent-content-scroll" class="overflow-y-auto p-6 space-y-6 up-consent-scroll">
                 <!-- First Layer: Summary + Purposes -->
                 <div class="p-4 bg-blue-50 rounded-xl border border-blue-200">
                     <h4 class="text-sm font-black text-blue-900 mb-2" data-i18n="consent-summary-title">摘要</h4>
@@ -1338,8 +1368,7 @@
             <!-- Footer -->
             <div class="p-6 border-t border-slate-200 flex gap-3">
                 <button id="consent-agree-btn" disabled data-action="accept-consent" 
-                    class="flex-1 py-4 rounded-xl font-bold transition-colors disabled:cursor-not-allowed" 
-                    style="background-color: #2563eb; color: white;"
+                    class="flex-1 py-4 rounded-xl font-bold transition-colors disabled:cursor-not-allowed up-consent-agree"
                     data-i18n="consent-agree-button">
                     我已詳閱並同意
                 </button>

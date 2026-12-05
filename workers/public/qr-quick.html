@@ -51,6 +51,11 @@ h3{font-size:1.5rem;font-weight:900;color:#1e293b;margin:0 0 0.5rem}
 .hidden{display:none!important}
 .card{background:#fff;border-radius:1.5rem;padding:2rem;box-shadow:0 4px 20px rgba(0,0,0,.1);text-align:center}
 canvas{max-width:100%;height:auto;border-radius:.5rem}
+/* Former inline style attributes (CSP style-src has no 'unsafe-inline') */
+.qr-icon-inline{display:inline;width:1rem;height:1rem;vertical-align:middle}
+.qr-hint{font-size:0.75rem;color:#64748b;text-align:center;margin-top:0.5rem}
+.qr-mt-3{margin-top:0.75rem}
+.qr-note{font-size:0.875rem;color:#64748b;margin-top:1.5rem;line-height:1.6}
 </style>
 </head>
 <body>
@@ -58,14 +63,14 @@ canvas{max-width:100%;height:auto;border-radius:.5rem}
 <div class="backdrop"></div>
 <div class="content">
 <div class="header">
-<div class="icon"><i data-lucide="qr-code" style="width:2rem;height:2rem;color:var(--color-primary, #6868ac)"></i></div>
+<div class="icon"><i data-lucide="qr-code"></i></div>
 <h3 data-i18n="install-title">加到主畫面</h3>
 <p class="subtitle" data-i18n="install-subtitle">隨時打開，立即分享</p>
 </div>
 
 <div id="ios-guide" class="guide ios-guide hidden">
 <p class="guide-title" data-i18n="ios-guide-title">iOS Safari 安裝步驟</p>
-<p class="guide-text" data-i18n="ios-guide-text">點選 <svg style="display:inline;width:1rem;height:1rem;vertical-align:middle" fill="currentColor" viewBox="0 0 24 24"><path d="M16 5l-1.42 1.42-1.59-1.59V16h-1.98V4.83L9.42 6.42 8 5l4-4 4 4zm4 5v11c0 1.1-.9 2-2 2H6c-1.11 0-2-.9-2-2V10c0-1.11.89-2 2-2h3v2H6v11h12V10h-3V8h3c1.1 0 2 .89 2 2z"/></svg> → 加入主畫面 → 完成</p>
+<p class="guide-text" data-i18n="ios-guide-text">點選 <svg class="qr-icon-inline" fill="currentColor" viewBox="0 0 24 24"><path d="M16 5l-1.42 1.42-1.59-1.59V16h-1.98V4.83L9.42 6.42 8 5l4-4 4 4zm4 5v11c0 1.1-.9 2-2 2H6c-1.11 0-2-.9-2-2V10c0-1.11.89-2 2-2h3v2H6v11h12V10h-3V8h3c1.1 0 2 .89 2 2z"/></svg> → 加入主畫面 → 完成</p>
 </div>
 
 <div id="ios-chrome-guide" class="guide chrome-guide hidden">
@@ -75,16 +80,16 @@ canvas{max-width:100%;height:auto;border-radius:.5rem}
 </div>
 
 <div id="android-guide" class="guide android-guide hidden">
-<div id="android-auto"><button class="btn btn-primary" data-action="triggerInstall"><i data-lucide="qr-code" style="width:1.25rem;height:1.25rem;vertical-align:middle"></i> <span data-i18n="android-install">安裝（3 秒完成）</span></button>
-<p style="font-size:0.75rem;color:#64748b;text-align:center;margin-top:0.5rem" data-i18n="android-confirm">點擊後會顯示瀏覽器確認對話框</p></div>
+<div id="android-auto"><button class="btn btn-primary" data-action="triggerInstall"><i data-lucide="qr-code"></i> <span data-i18n="android-install">安裝（3 秒完成）</span></button>
+<p class="qr-hint" data-i18n="android-confirm">點擊後會顯示瀏覽器確認對話框</p></div>
 <div id="android-manual" class="hidden"><p class="guide-title" data-i18n="android-manual-title">Android 安裝步驟</p><p class="guide-text" data-i18n="android-manual-text">選單 (⋮) → 加到主畫面 → 完成</p></div>
 </div>
 
 <div id="desktop-guide" class="guide desktop-guide hidden">
 <p class="guide-title" data-i18n="desktop-title">桌面版瀏覽器</p>
 <p class="guide-text" data-i18n="desktop-text">請使用手機瀏覽器開啟此頁面，或複製連結傳送到手機。</p>
-<button class="btn btn-primary" data-action="copyLink" style="margin-top:0.75rem">
-<i data-lucide="copy" style="width:1rem;height:1rem;display:inline-block;vertical-align:middle;margin-right:0.5rem"></i>
+<button class="btn btn-primary qr-mt-3" data-action="copyLink">
+<i data-lucide="copy"></i>
 <span data-i18n="copy-link">複製連結</span>
 </button>
 </div>
@@ -97,12 +102,12 @@ canvas{max-width:100%;height:auto;border-radius:.5rem}
 
 <div id="qr-view" class="card hidden">
 <div class="header">
-<div class="icon"><i data-lucide="contact" style="width:2rem;height:2rem;color:var(--color-primary, #6868ac)"></i></div>
+<div class="icon"><i data-lucide="contact"></i></div>
 <h3 id="qr-card-name">數位名片</h3>
 <p class="subtitle" data-i18n="qr-subtitle">掃描 QR Code 查看名片</p>
 </div>
 <canvas id="qr"></canvas>
-<p style="font-size:0.875rem;color:#64748b;margin-top:1.5rem;line-height:1.6" data-i18n="qr-instruction">
+<p class="qr-note" data-i18n="qr-instruction">
 使用手機相機或任何 QR Code 掃描器<br>即可開啟此名片
 </p>
 </div>

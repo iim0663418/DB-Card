@@ -24,10 +24,13 @@ export function addSecurityHeaders(response: Response, nonce: string): Response 
     "font-src 'self' fonts.gstatic.com; " +
     "img-src 'self' data: https://cdn.jsdelivr.net https://static.cloudflareinsights.com https://*.googleusercontent.com https://*.r2.cloudflarestorage.com https://www.gstatic.com; " +
     "connect-src 'self' https://oauth2.googleapis.com https://www.googleapis.com accounts.google.com cloudflareinsights.com; " +
+    // browser-image-compression runs in a Worker created from a blob: URL
+    "worker-src 'self' blob:; " +
     "object-src 'none'; " +
     "base-uri 'self'; " +
     "form-action 'self'; " +
-    "frame-ancestors 'none'"
+    "frame-ancestors 'none'; " +
+    "report-uri /api/csp-report"
   );
 
   // Additional security headers

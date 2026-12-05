@@ -8,7 +8,7 @@
     <title>數位名片 | 名片顯示</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Outfit:wght@300;400;700&family=Noto+Sans+TC:wght@300;500;900&display=swap" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Outfit:wght@300;400;700&family=Noto+Sans+TC:wght@300;500;900&display=swap" media="print" data-async-css>
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Outfit:wght@300;400;700&family=Noto+Sans+TC:wght@300;500;900&display=swap"></noscript>
     <link rel="icon" type="image/png" sizes="192x192" href="favicon.png">
     <link rel="icon" type="image/x-icon" href="favicon.ico">
@@ -19,7 +19,7 @@
     </script>
 
     <!-- Async load Tailwind CSS with media print trick -->
-    <link rel="stylesheet" href="/css/tailwind.css" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="/css/tailwind.css" media="print" data-async-css>
     <noscript><link rel="stylesheet" href="/css/tailwind.css"></noscript>
 
     <!-- Inline Critical CSS -->
@@ -432,13 +432,24 @@ body {
     </script>
 
     <!-- Async load non-critical CSS -->
-    <link rel="stylesheet" href="/css/components.css" media="print" onload="this.media='all'">
+    <link rel="stylesheet" href="/css/components.css" media="print" data-async-css>
     <noscript><link rel="stylesheet" href="/css/components.css"></noscript>
+    <script>
+    // Async CSS (media=print trick) without inline onload handlers, which CSP blocks.
+    document.querySelectorAll('link[data-async-css]').forEach(function (link) {
+        if (link.sheet) { link.media = 'all'; return; }
+        link.addEventListener('load', function () { link.media = 'all'; }, { once: true });
+    });
+    </script>
+    <style>
+    .skip-link { transform: translateY(-100%); }
+    .skip-link:focus { transform: translateY(0); }
+    </style>
 </head>
 <body class="no-scrollbar flex flex-col items-center">
 
     <!-- Skip to content (accessibility) -->
-    <a href="#main-content" class="fixed top-0 left-0 z-[200] bg-slate-900 text-white px-4 py-2 text-sm -translate-y-full focus:translate-y-0 transition-transform" style="transform:translateY(-100%);" onfocus="this.style.transform='translateY(0)'" onblur="this.style.transform='translateY(-100%)'">Skip to content</a>
+    <a href="#main-content" class="skip-link fixed top-0 left-0 z-[200] bg-slate-900 text-white px-4 py-2 text-sm transition-transform">Skip to content</a>
 
     <!-- Three.js 透視網格背景 -->
     <canvas id="three-canvas"></canvas>
@@ -823,7 +834,8 @@ body {
                 var errContainer = document.getElementById('error-container');
                 if (errContainer) {
                     var msg = (navigator.language || '').startsWith('zh') ? '頁面載入逾時，請重新整理' : 'Page load timeout, please refresh';
-                    errContainer.innerHTML = '<div style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;padding:2rem;"><p style="font-size:1rem;color:#334155;">' + msg + '</p><button onclick="location.reload()" style="margin-top:1rem;padding:0.5rem 1.5rem;background:#1e293b;color:#fff;border:none;border-radius:0.5rem;cursor:pointer;">Reload</button></div>';
+                    errContainer.innerHTML = '<div style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;padding:2rem;"><p style="font-size:1rem;color:#334155;">' + msg + '</p><button type="button" data-reload style="margin-top:1rem;padding:0.5rem 1.5rem;background:#1e293b;color:#fff;border:none;border-radius:0.5rem;cursor:pointer;">Reload</button></div>';
+                    errContainer.querySelector('[data-reload]').addEventListener('click', function () { location.reload(); });
                 }
             }
         }, 15000);

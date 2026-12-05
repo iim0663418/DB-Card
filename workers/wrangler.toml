@@ -17,6 +17,21 @@ GEMINI_EMBEDDING_MODEL = "gemini-embedding-001"
 [assets]
 directory = "./public"
 binding = "ASSETS"
+# HTML pages go through the Worker so it can add a per-request script nonce and the
+# Content-Security-Policy (src/utils/security-headers.ts). Without this, static assets
+# answer first and pages are served with no CSP at all. JS/CSS/images stay asset-first.
+run_worker_first = [
+  "/",
+  "/index.html",
+  "/user-portal",
+  "/user-portal.html",
+  "/card-display",
+  "/card-display.html",
+  "/qr-quick",
+  "/qr-quick.html",
+  "/admin-dashboard",
+  "/admin-dashboard.html",
+]
 
 # Staging D1 Database
 [[d1_databases]]

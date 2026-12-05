@@ -655,7 +655,16 @@ export default {
     // This handles requests for static files before falling through to 404
     if (env.ASSETS) {
       try {
-        let asset = await env.ASSETS.fetch(request);
+        // Page loads must never be answered with 304: the browser would reuse HTML that
+        // carries an old nonce under the new CSP header, and every script would be blocked.
+        let assetRequest = request;
+        if (request.headers.get('Accept')?.includes('text/html')) {
+          const headers = new Headers(request.headers);
+          headers.delete('If-None-Match');
+          headers.delete('If-Modified-Since');
+          assetRequest = new Request(request, { headers });
+        }
+        let asset = await env.ASSETS.fetch(assetRequest);
         if (asset.status !== 404) {
           // Inject nonce into HTML responses
           const contentType = asset.headers.get('content-type');
@@ -663,10 +672,14 @@ export default {
             let html = await asset.text();
             // Add nonce to all script tags
             html = html.replace(/<script/g, `<script nonce="${nonce}"`);
-            // Create new response WITHOUT original headers (to avoid ASSETS CSP override)
+            // Keep the asset's Content-Type; drop its CSP (replaced below) and the
+            // validators/length of the original body, which no longer match.
+            const htmlHeaders = new Headers({ 'Content-Type': contentType });
+            htmlHeaders.set('Cache-Control', 'no-cache');
             asset = new Response(html, {
               status: asset.status,
-              statusText: asset.statusText
+              statusText: asset.statusText,
+              headers: htmlHeaders
             });
             return addSecurityHeaders(asset, nonce);
           }

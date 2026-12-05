@@ -3005,8 +3005,7 @@ const logger = {
                         <td class="px-4 py-3">
                             <img src="${thumbUrl}" 
                                  alt="${asset.asset_type}" 
-                                 class="w-16 h-16 object-cover rounded-lg border border-slate-300"
-                                 onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                                 class="w-16 h-16 object-cover rounded-lg border border-slate-300">
                             <div class="w-16 h-16 bg-slate-200 rounded-lg border border-slate-300 items-center justify-center hidden">
                                 <i data-lucide="image" class="w-8 h-8 text-slate-400"></i>
                             </div>
@@ -3021,6 +3020,12 @@ const logger = {
                             </button>
                         </td>
                     `;
+                    // Fallback icon on load failure (inline onerror is blocked by CSP)
+                    const thumb = row.querySelector('img');
+                    thumb?.addEventListener('error', () => {
+                        thumb.style.display = 'none';
+                        if (thumb.nextElementSibling) thumb.nextElementSibling.style.display = 'flex';
+                    }, { once: true });
                     tbody.appendChild(row);
                 });
 
@@ -3069,8 +3074,7 @@ const logger = {
                     <div id="panzoom-container" class="overflow-hidden flex-1 flex items-center justify-center" style="max-width: 90vw; max-height: 80vh;">
                         <img id="panzoom-image" src="${detailUrl}" 
                              alt="Asset" 
-                             style="max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain;"
-                             onerror="this.src=''; this.alt='載入失敗';">
+                             style="max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain;">
                     </div>
                 </div>
             `;
@@ -3080,6 +3084,11 @@ const logger = {
             // Initialize Panzoom after image loads
             const img = modal.querySelector('#panzoom-image');
             let rotation = 0;
+
+            img.addEventListener('error', () => {
+                img.removeAttribute('src');
+                img.alt = '載入失敗';
+            }, { once: true });
             
             img.onload = () => {
                 const panzoom = Panzoom(img, {

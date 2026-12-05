@@ -1008,3 +1008,7 @@
     font-size: 16px !important;
   }
 }
+
+/* Received cards: "load more" button (hover in CSS; inline handlers are blocked by CSP) */
+.rc-load-more { background: rgba(104, 104, 172, 0.1); }
+.rc-load-more:hover { background: rgba(104, 104, 172, 0.2); }

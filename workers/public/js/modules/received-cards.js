@@ -757,6 +757,8 @@ const CardUploadStateMachine = {
 };
 
 // ==================== Namespace: ReceivedCards ====================
+const THUMBNAIL_PLACEHOLDER_SVG = `<svg class='w-8 h-8 text-gray-400' fill='none' stroke='currentColor' viewBox='0 0 24 24'><path stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z' /></svg>`;
+
 const ReceivedCards = {
   cards: [], // Store loaded cards
   allCards: [], // Store all cards for filtering
@@ -782,8 +784,53 @@ const ReceivedCards = {
     this.bindEditModalEvents();
     this.bindQRCodeModalEvents();
     this.bindCardDetailModalEvents();
+    this.bindActionDelegation();
     this.loadCards();
     this.initDonationReminder();
+  },
+
+  /**
+   * Buttons rendered from HTML strings carry data-rc-action instead of inline
+   * onclick/onerror handlers, which the page's CSP (no 'unsafe-inline') blocks.
+   */
+  bindActionDelegation() {
+    if (this._actionDelegationBound) return;
+    this._actionDelegationBound = true;
+
+    document.addEventListener('click', (e) => {
+      const el = e.target.closest('[data-rc-action]');
+      if (!el) return;
+      const uuid = el.dataset.uuid;
+      switch (el.dataset.rcAction) {
+        case 'apply-suggested-query': this.applySuggestedQuery(el.dataset.query || ''); break;
+        case 'reload-cards': this.loadCards(); break;
+        case 'clear-filters': this.clearAllFilters(); break;
+        case 'load-more': this.loadMoreCards(); break;
+        case 'view': this.viewCard(uuid); break;
+        case 'edit': this.openEditModal(uuid); break;
+        case 'export-vcard': this.exportVCard(uuid); break;
+        case 'delete': this.deleteCardFromElement(el); break;
+        default: return;
+      }
+    });
+
+    // error events do not bubble; listen in the capture phase instead.
+    document.addEventListener('error', (e) => {
+      const img = e.target;
+      if (!img || img.tagName !== 'IMG' || !img.hasAttribute('data-thumb-fallback')) return;
+      const parent = img.parentElement;
+      if (parent) parent.innerHTML = THUMBNAIL_PLACEHOLDER_SVG;
+    }, true);
+  },
+
+  /** Escape for use inside a double-quoted HTML attribute. */
+  escapeAttr(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
   },
   
   initDonationReminder() {
@@ -1160,10 +1207,10 @@ const ReceivedCards = {
                 <p class="text-sm text-yellow-800 mb-3">試試這些查詢：</p>
                 <div class="flex flex-wrap gap-2">
                   ${meta.suggested_queries.map(query => `
-                    <button 
-                      onclick="ReceivedCards.applySuggestedQuery('${query.replace(/'/g, "\\'")}')"
+                    <button type="button"
+                      data-rc-action="apply-suggested-query" data-query="${this.escapeAttr(query)}"
                       class="px-4 py-2 bg-white border-2 border-yellow-300 rounded-xl text-sm font-medium text-yellow-900 hover:bg-yellow-100 transition-colors">
-                      ${query}
+                      ${this.escapeHTML(query)}
                     </button>
                   `).join('')}
                 </div>
@@ -1603,7 +1650,7 @@ const ReceivedCards = {
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
               </svg>
               <p class="text-slate-500 font-medium">名片載入失敗</p>
-              <button onclick="ReceivedCards.loadCards()" class="px-4 py-2 text-sm font-bold text-white bg-moda rounded-xl hover:bg-moda/90 transition-colors">
+              <button type="button" data-rc-action="reload-cards" class="px-4 py-2 text-sm font-bold text-white bg-moda rounded-xl hover:bg-moda/90 transition-colors">
                 重試
               </button>
             </div>
@@ -1694,7 +1741,7 @@ const ReceivedCards = {
           <p class="text-slate-500 font-medium">${isFiltering ? '找不到符合條件的名片' : '尚無名片'}</p>
           ${isFiltering ? `
             <button
-              onclick="ReceivedCards.clearAllFilters()"
+              type="button" data-rc-action="clear-filters"
               class="px-4 py-2 text-blue-600 hover:text-blue-800 font-bold transition-colors"
             >
               清除篩選
@@ -1723,7 +1770,7 @@ const ReceivedCards = {
     const isFiltered = this.currentKeyword || this.selectedTags.length > 0;
     if (this.hasMore && !isFiltered) {
       grid.insertAdjacentHTML('afterend', `<div id="load-more-container" class="col-span-full flex justify-center mt-6 mb-4">
-        <button onclick="ReceivedCards.loadMoreCards()" class="group flex items-center gap-2 px-8 py-3 rounded-xl font-bold text-sm tracking-wide transition-all" style="background: rgba(104, 104, 172, 0.1); color: var(--moda-accent);" onmouseover="this.style.background='rgba(104, 104, 172, 0.2)'" onmouseout="this.style.background='rgba(104, 104, 172, 0.1)'"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>載入更多</button>
+        <button type="button" data-rc-action="load-more" class="rc-load-more group flex items-center gap-2 px-8 py-3 rounded-xl font-bold text-sm tracking-wide transition-all" style="color: var(--moda-accent);"><svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>載入更多</button>
       </div>`);
     }
   },
@@ -1739,7 +1786,7 @@ const ReceivedCards = {
             alt="名片縮圖"
             class="w-full h-full object-cover"
             loading="lazy"
-            onerror="this.parentElement.innerHTML='<svg class=\\'w-8 h-8 text-gray-400\\' fill=\\'none\\' stroke=\\'currentColor\\' viewBox=\\'0 0 24 24\\'><path stroke-linecap=\\'round\\' stroke-linejoin=\\'round\\' stroke-width=\\'2\\' d=\\'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z\\' /></svg>';"
+            data-thumb-fallback
           >
         </div>
       `;
@@ -1979,17 +2026,17 @@ const ReceivedCards = {
           `}
         </div>`}
         <div class="grid grid-cols-${card.source === 'own' ? '3' : '2'} gap-2">
-          <button onclick="ReceivedCards.viewCard('${card.uuid}')" class="card-action-btn py-3 px-4 rounded-xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2" style="background: var(--moda-accent); color: white;">
+          <button type="button" data-rc-action="view" data-uuid="${this.escapeAttr(card.uuid)}" class="card-action-btn py-3 px-4 rounded-xl font-black text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2" style="background: var(--moda-accent); color: white;">
             <i data-lucide="info" class="w-4 h-4"></i>
             <span data-i18n="view-card">查看</span>
           </button>
-          ${card.source === 'own' ? `<button onclick="ReceivedCards.openEditModal('${card.uuid}')" class="card-action-btn py-3 px-3 rounded-xl font-black transition-all flex items-center justify-center" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6;" title="編輯名片">
+          ${card.source === 'own' ? `<button type="button" data-rc-action="edit" data-uuid="${this.escapeAttr(card.uuid)}" class="card-action-btn py-3 px-3 rounded-xl font-black transition-all flex items-center justify-center" style="background: rgba(59, 130, 246, 0.15); color: #3b82f6;" title="編輯名片">
             <i data-lucide="edit" class="w-5 h-5"></i>
           </button>` : ''}
-          <button onclick="ReceivedCards.exportVCard('${card.uuid}')" class="card-action-btn py-3 px-3 rounded-xl font-black transition-all flex items-center justify-center" style="background: rgba(16, 185, 129, 0.15); color: #10b981;" title="匯出 vCard">
+          <button type="button" data-rc-action="export-vcard" data-uuid="${this.escapeAttr(card.uuid)}" class="card-action-btn py-3 px-3 rounded-xl font-black transition-all flex items-center justify-center" style="background: rgba(16, 185, 129, 0.15); color: #10b981;" title="匯出 vCard">
             <i data-lucide="download" class="w-5 h-5"></i>
           </button>
-          ${card.source === 'own' ? `<button onclick="ReceivedCards.deleteCardFromElement(this)" class="card-action-btn py-2.5 px-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2" style="background: rgba(239, 68, 68, 0.1); color: #ef4444;">
+          ${card.source === 'own' ? `<button type="button" data-rc-action="delete" class="card-action-btn py-2.5 px-3 rounded-xl font-bold text-xs uppercase tracking-wider transition-all flex items-center justify-center gap-2" style="background: rgba(239, 68, 68, 0.1); color: #ef4444;">
             <i data-lucide="trash-2" class="w-4 h-4"></i>
             <span data-i18n="delete-card">刪除</span>
           </button>` : ''}

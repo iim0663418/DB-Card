@@ -22,6 +22,7 @@ import { handleUpload } from './handlers/user/received-cards/upload';
 import { handleExtractDraft } from './handlers/user/cards/extract-draft';
 import { handleEnrich } from './handlers/user/received-cards/enrich';
 import { handleUnifiedExtract } from './handlers/user/received-cards/unified-extract';
+import { handleAdvancedIntel } from './handlers/user/received-cards/advanced-intel';
 import { handleSaveCard, handleListCards as handleListReceivedCards, handleUpdateCard as handleUpdateReceivedCard, handleDeleteCard as handleDeleteReceivedCard, handlePatchCard as handlePatchReceivedCard } from './handlers/user/received-cards/crud';
 import { searchCards } from './handlers/user/received-cards/search';
 import { handleGetThumbnail } from './handlers/user/received-cards/thumbnail';
@@ -332,6 +333,11 @@ export default {
 
     if (url.pathname === '/api/user/received-cards/enrich' && request.method === 'POST') {
       return addMinimalSecurityHeaders(await handleEnrich(request, env));
+    }
+
+    const advancedIntelMatch = url.pathname.match(/^\/api\/user\/received-cards\/([a-f0-9-]{36})\/advanced-intel$/);
+    if (advancedIntelMatch && (request.method === 'POST' || request.method === 'GET')) {
+      return addMinimalSecurityHeaders(await handleAdvancedIntel(request, env, advancedIntelMatch[1]));
     }
 
     if (url.pathname === '/api/user/received-cards' && request.method === 'POST') {

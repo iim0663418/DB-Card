@@ -512,6 +512,7 @@ export async function handleUnifiedExtract(
       const grokStarted = Date.now();
       let metrics = { webCalls: 0, xCalls: 0, inputTokens: 0, outputTokens: 0 };
       let sources: Array<{ uri: string; title: string }> = [];
+      let grokApplied = false;
       const grokController = new AbortController();
       let grokTimer: ReturnType<typeof setTimeout> | undefined;
       try {
@@ -523,19 +524,16 @@ export async function handleUnifiedExtract(
           timeout,
         ]);
         if (enriched) {
+          grokApplied = true;
           metrics = enriched.cost;
           sources = enriched.sources.filter(isValidSource);
-          // Evidence can support summary text, but is never exposed as a response field.
-          if (enriched.evidence) {
-            result.personal_summary = [result.personal_summary, enriched.evidence].filter(Boolean).join('\n');
-          }
         }
       } catch {
         // Optional enrichment must not block a successful extraction.
       } finally {
         if (grokTimer) clearTimeout(grokTimer);
       }
-      result.sources = sources;
+      if (grokApplied) result.sources = sources;
       console.info('[UnifiedExtract] Grok metrics', JSON.stringify({
         ...metrics, latencyMs: Date.now() - grokStarted,
       }));

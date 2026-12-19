@@ -1,7 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeUnifiedResult, toUnifiedExtractResult } from '../src/handlers/user/received-cards/extract-contract';
+import { toPlainSummary } from '../src/handlers/user/received-cards/summary-text';
 
 describe('extract contract', () => {
+  it('converts Markdown summaries to compact plain text and enforces field limits', () => {
+    expect(toPlainSummary('**粗體**\n- 項目\n[連結](https://x.com)', 200)).toBe('粗體 項目 連結');
+    expect(toPlainSummary('x'.repeat(250), 200)).toBe(`${'x'.repeat(199)}…`);
+    expect(toPlainSummary('y'.repeat(100), 80)).toBe(`${'y'.repeat(79)}…`);
+    expect(normalizeUnifiedResult({
+      company_summary: `**${'x'.repeat(250)}**`,
+      personal_summary: `_${'y'.repeat(100)}_`,
+    })).toMatchObject({
+      company_summary: `${'x'.repeat(199)}…`,
+      personal_summary: `${'y'.repeat(79)}…`,
+    });
+  });
+
   it('normalizes Clairic raw shape and preserves unified response keys', () => {
     const raw = {
       answers: [

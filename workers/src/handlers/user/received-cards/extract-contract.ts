@@ -1,5 +1,6 @@
 import { normalizeSocialLinks, type SocialLinks } from './social-links';
 import { sanitizeWebsite } from './website';
+import { toPlainSummary } from './summary-text';
 
 export type CardFieldKey = 'name_prefix' | 'full_name' | 'name_suffix' | 'organization' | 'organization_en' | 'organization_alias' | 'organization_full' | 'department' | 'title' | 'phone' | 'email' | 'website' | 'address' | 'social_links' | 'note';
 
@@ -52,8 +53,8 @@ export function normalizeUnifiedResult(raw: Record<string, unknown>): Omit<Unifi
     organization_alias: Array.isArray(raw.organization_alias)
       ? raw.organization_alias.filter((v): v is string => typeof v === 'string') : [],
     organization_full: text(raw.organization_full),
-    company_summary: text(raw.company_summary),
-    personal_summary: text(raw.personal_summary),
+    company_summary: toPlainSummary(text(raw.company_summary), 200),
+    personal_summary: toPlainSummary(text(raw.personal_summary), 80),
     ...(status ? { personal_summary_status: status } : {}),
   };
 }

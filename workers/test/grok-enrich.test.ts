@@ -40,7 +40,7 @@ describe('enrichWithGrok', () => {
 
   it('returns validated HTTP citations and sends only allowed fields', async () => {
     const fetch = vi.fn().mockResolvedValue(response(200, {
-      output: [{ content: [{ text: 'Public company evidence' }] }],
+      output: [{ type: 'web_search_call' }, { type: 'custom_tool_call', name: 'x_keyword_search' }, { content: [{ text: 'Public company evidence' }] }],
       citations: [{ url: 'https://example.com/source', title: 'Source' }, { url: 'javascript:alert(1)' }],
       usage: { input_tokens: 12, output_tokens: 5, server_side_tool_usage: { web_search_calls: 1, x_search_calls: 1 } },
     }));
@@ -59,7 +59,7 @@ describe('enrichWithGrok', () => {
 
   it('never allows more than one web and one X search', async () => {
     const fetch = vi.fn().mockResolvedValue(response(200, {
-      output: [{ content: [{ text: 'Evidence' }] }],
+      output: [{ type: 'web_search_call' }, { type: 'web_search_call' }, { type: 'custom_tool_call', name: 'x_keyword_search' }, { content: [{ text: 'Evidence' }] }],
       citations: [{ url: 'https://example.com/source', title: 'Source' }],
       usage: { server_side_tool_usage: { web_search_calls: 2, x_search_calls: 1 } },
     }));
@@ -69,5 +69,14 @@ describe('enrichWithGrok', () => {
     const payload = JSON.parse(fetch.mock.calls[0][1].body);
     expect(payload.tools.find((tool: any) => tool.type === 'x_search').max_turns).toBe(1);
     expect(payload.tools.filter((tool: any) => tool.type === 'web_search')).toHaveLength(1);
+  });
+
+  it('rejects model prose when output has zero tool calls', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response(200, {
+      output: [{ type: 'message', content: [{ text: 'Unsupported generated claim' }] }],
+      citations: [{ url: 'https://example.com/source', title: 'Source' }],
+      usage: {},
+    })));
+    await expect(enrichWithGrok(fields, env(), { deadline: Date.now() + 5000 })).resolves.toBeNull();
   });
 });

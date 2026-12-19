@@ -13,7 +13,7 @@ export interface MinimizedSearchInput {
 export interface GrokSearchResult {
   citations: Array<{ uri: string; title: string }>;
   evidenceText: string | null;
-  usage: { inputTokens?: number; outputTokens?: number; webSearchCalls: number; xSearchCalls: number; xPostsFetched?: number };
+  usage: { inputTokens?: number; outputTokens?: number; webSearchCalls: number; xSearchCalls: number; xPostsFetched?: number; usageUnverified?: boolean; usageConflict?: boolean };
   latencyMs: number;
 }
 
@@ -53,6 +53,22 @@ export function parseGrokCitations(data: unknown): Array<{ uri: string; title: s
   return [...found].map(([uri, title]) => ({ uri, title }));
 }
 
+export function parseToolEvidence(data: unknown): { webCalls: number; xCalls: number; source: 'output' } {
+  const root = data && typeof data === 'object' ? data as Record<string, unknown> : {};
+  const output = Array.isArray(root.output) ? root.output : [];
+  let webCalls = 0;
+  let xCalls = 0;
+  for (const item of output) {
+    if (!item || typeof item !== 'object') continue;
+    const entry = item as Record<string, unknown>;
+    const type = typeof entry.type === 'string' ? entry.type : '';
+    const name = typeof entry.name === 'string' ? entry.name : '';
+    if (type === 'custom_tool_call' && name.includes('x_')) xCalls++;
+    if (type === 'web_search_call' || type.includes('web_search') || name.includes('web_search')) webCalls++;
+  }
+  return { webCalls, xCalls, source: 'output' };
+}
+
 const empty = (): GrokSearchResult => ({ citations: [], evidenceText: null, usage: { webSearchCalls: 0, xSearchCalls: 0 }, latencyMs: 0 });
 
 export async function grokSearch(apiKey: string, payload: unknown, opts: { signal?: AbortSignal; timeoutMs: number }): Promise<GrokSearchResult> {
@@ -82,12 +98,21 @@ export async function grokSearch(apiKey: string, payload: unknown, opts: { signa
         .map(x => x && typeof x === 'object' && typeof (x as Record<string, unknown>).text === 'string' ? (x as {text: string}).text : '').filter(Boolean).join('\n') || null;
       const usage = (root.usage && typeof root.usage === 'object' ? root.usage : {}) as Record<string, unknown>;
       const toolUsage = (usage.server_side_tool_usage && typeof usage.server_side_tool_usage === 'object' ? usage.server_side_tool_usage : {}) as Record<string, unknown>;
+      const evidence = parseToolEvidence(data);
+      const reportedWeb = typeof toolUsage.web_search_calls === 'number' ? toolUsage.web_search_calls : undefined;
+      const reportedX = typeof toolUsage.x_search_calls === 'number' ? toolUsage.x_search_calls : undefined;
+      const usageConflict = (reportedWeb !== undefined && reportedWeb !== evidence.webCalls) ||
+        (reportedX !== undefined && reportedX !== evidence.xCalls);
+      const usageUnverified = (reportedWeb === undefined && evidence.webCalls === 0 &&
+        reportedX === undefined && evidence.xCalls === 0) || usageConflict;
       result.usage = {
         inputTokens: typeof usage.input_tokens === 'number' ? usage.input_tokens : undefined,
         outputTokens: typeof usage.output_tokens === 'number' ? usage.output_tokens : undefined,
-        webSearchCalls: typeof toolUsage.web_search_calls === 'number' ? toolUsage.web_search_calls : 0,
-        xSearchCalls: typeof toolUsage.x_search_calls === 'number' ? toolUsage.x_search_calls : 0,
+        webSearchCalls: evidence.webCalls,
+        xSearchCalls: evidence.xCalls,
         xPostsFetched: typeof toolUsage.x_posts_fetched === 'number' ? toolUsage.x_posts_fetched : undefined,
+        ...(usageUnverified ? { usageUnverified: true } : {}),
+        ...(usageConflict ? { usageConflict: true } : {}),
       };
     }
   } catch { /* Return empty result; never expose response body or credentials. */ }

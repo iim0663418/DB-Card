@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildMinimizedSearchPayload, grokSearch, parseGrokCitations } from '../src/utils/grok-client';
+import { buildMinimizedSearchPayload, grokSearch, parseGrokCitations, parseToolEvidence } from '../src/utils/grok-client';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -49,5 +49,26 @@ describe('Grok adapter', () => {
     };
     expect(parseGrokCitations(fixture)).toHaveLength(3);
     expect(parseGrokCitations(fixture).every(c => c.uri.startsWith('https://x.com/'))).toBe(true);
+  });
+
+  it('uses output calls as primary evidence, verifies usage, and marks absent/conflicting evidence', async () => {
+    const fixtures = [
+      { output: [{ type: 'custom_tool_call', name: 'x_keyword_search' }, { type: 'custom_tool_call', name: 'x_semantic_search' }, { type: 'custom_tool_call', name: 'x_thread_fetch' }] },
+      { output: [{ type: 'web_search_call' }], usage: { server_side_tool_usage: { web_search_calls: 1 } } },
+      { output: [], usage: {} },
+      { output: [{ type: 'custom_tool_call', name: 'x_keyword_search' }, { type: 'custom_tool_call', name: 'x_semantic_search' }, { type: 'custom_tool_call', name: 'x_thread_fetch' }], usage: { server_side_tool_usage: { x_search_calls: 0 } } },
+    ];
+    const fetchMock = vi.fn().mockImplementation(async () => new Response(JSON.stringify(fixtures.shift()), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const missingUsage = await grokSearch('test-key', {}, { timeoutMs: 1000 });
+    expect(parseToolEvidence({ output: [{ type: 'custom_tool_call', name: 'x_keyword_search' }] })).toEqual({ webCalls: 0, xCalls: 1, source: 'output' });
+    expect(missingUsage.usage.xSearchCalls).toBe(3);
+    expect(missingUsage.usage.usageUnverified).toBeUndefined();
+    const matching = await grokSearch('test-key', {}, { timeoutMs: 1000 });
+    expect(matching.usage.webSearchCalls).toBe(1);
+    const absent = await grokSearch('test-key', {}, { timeoutMs: 1000 });
+    expect(absent.usage).toMatchObject({ webSearchCalls: 0, xSearchCalls: 0, usageUnverified: true });
+    const conflict = await grokSearch('test-key', {}, { timeoutMs: 1000 });
+    expect(conflict.usage).toMatchObject({ xSearchCalls: 3, usageConflict: true, usageUnverified: true });
   });
 });

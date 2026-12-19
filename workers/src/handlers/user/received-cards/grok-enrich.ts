@@ -30,6 +30,14 @@ export async function enrichWithGrok(
     if (!timeoutMs || opts.signal?.aborted) return null;
     const result = await grokSearch(env.XAI_API_KEY, body, { signal: opts.signal, timeoutMs });
     if (opts.signal?.aborted || Date.now() >= opts.deadline) return null;
+    if (result.usage.webSearchCalls + result.usage.xSearchCalls === 0) {
+      // tool_not_executed: model-generated prose without tool-call evidence is not intelligence.
+      return null;
+    }
+    if (result.usage.usageUnverified && result.usage.usageConflict) {
+      // usage_unverified: conflicting tool evidence cannot pass the evidence gate.
+      return null;
+    }
     const cost = {
       webCalls: Math.min(1, Math.max(0, result.usage.webSearchCalls)),
       xCalls: Math.min(1, Math.max(0, result.usage.xSearchCalls)),

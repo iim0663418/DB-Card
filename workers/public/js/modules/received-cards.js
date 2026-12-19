@@ -386,7 +386,54 @@ const ReceivedCardsAPI = {
 };
 
 // ==================== State Machine ====================
+const SOCIAL_FIELDS = [
+  ['linkedin', 'LinkedIn', 'https://linkedin.com/in/...'],
+  ['line', 'LINE', 'LINE ID / URL'],
+  ['facebook', 'Facebook', 'https://facebook.com/...'],
+  ['instagram', 'Instagram', 'https://instagram.com/...'],
+  ['twitter', 'X / Twitter', 'https://x.com/...'],
+  ['youtube', 'YouTube', 'https://youtube.com/@...'],
+  ['github', 'GitHub', 'https://github.com/...'],
+  ['signal', 'Signal', '+886912345678']
+];
+
+function parseSocialLinks(value) {
+  if (!value) return {};
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value); } catch (_e) { return {}; }
+  }
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+function renderSocialInputs(containerId, idPrefix, links) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const current = parseSocialLinks(links);
+  container.textContent = '';
+  for (const [key, label, placeholder] of SOCIAL_FIELDS) {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.id = `${idPrefix}-${key}`;
+    input.placeholder = `${label}: ${placeholder}`;
+    input.setAttribute('aria-label', label);
+    input.value = typeof current[key] === 'string' ? current[key] : '';
+    input.className = 'w-full px-4 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-[var(--moda-accent)] transition-colors';
+    container.appendChild(input);
+  }
+}
+
+function readSocialInputs(idPrefix) {
+  const out = {};
+  for (const [key] of SOCIAL_FIELDS) {
+    const el = document.getElementById(`${idPrefix}-${key}`);
+    const v = el ? el.value.trim() : '';
+    if (v) out[key] = v;
+  }
+  return out;
+}
+
 const CardUploadStateMachine = {
+  SOCIAL_FIELDS, parseSocialLinks, renderSocialInputs, readSocialInputs,
   state: 'idle',
   currentData: null,
   currentUploadId: null,
@@ -2410,51 +2457,7 @@ const ReceivedCards = {
   },
 
   // ---- Social links (received_cards.social_links JSON: {platform: url/id}) ----
-  SOCIAL_FIELDS: [
-    ['linkedin', 'LinkedIn', 'https://linkedin.com/in/...'],
-    ['line', 'LINE', 'LINE ID / URL'],
-    ['facebook', 'Facebook', 'https://facebook.com/...'],
-    ['instagram', 'Instagram', 'https://instagram.com/...'],
-    ['twitter', 'X / Twitter', 'https://x.com/...'],
-    ['youtube', 'YouTube', 'https://youtube.com/@...'],
-    ['github', 'GitHub', 'https://github.com/...'],
-    ['signal', 'Signal', '+886912345678']
-  ],
-
-  parseSocialLinks(value) {
-    if (!value) return {};
-    if (typeof value === 'string') {
-      try { value = JSON.parse(value); } catch (_e) { return {}; }
-    }
-    return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-  },
-
-  renderSocialInputs(containerId, idPrefix, links) {
-    const container = document.getElementById(containerId);
-    if (!container) return;
-    const current = this.parseSocialLinks(links);
-    container.textContent = '';
-    for (const [key, label, placeholder] of this.SOCIAL_FIELDS) {
-      const input = document.createElement('input');
-      input.type = 'text';
-      input.id = `${idPrefix}-${key}`;
-      input.placeholder = `${label}: ${placeholder}`;
-      input.setAttribute('aria-label', label);
-      input.value = typeof current[key] === 'string' ? current[key] : '';
-      input.className = 'w-full px-4 py-2 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-[var(--moda-accent)] transition-colors';
-      container.appendChild(input);
-    }
-  },
-
-  readSocialInputs(idPrefix) {
-    const out = {};
-    for (const [key] of this.SOCIAL_FIELDS) {
-      const el = document.getElementById(`${idPrefix}-${key}`);
-      const v = el ? el.value.trim() : '';
-      if (v) out[key] = v;
-    }
-    return out;
-  },
+  SOCIAL_FIELDS, parseSocialLinks, renderSocialInputs, readSocialInputs,
 
   renderDetailSocial(value) {
     const container = document.getElementById('detail-social-container');

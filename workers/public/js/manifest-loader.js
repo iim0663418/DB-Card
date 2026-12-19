@@ -9,7 +9,7 @@
   // Fallback hashes — updated by build process or manually
   var FALLBACK = {
     'icons': 'icons.sS1r72aF.js',
-    'user-portal': 'user-portal.IOU4A1v_.js',
+    'user-portal': 'user-portal.E_MpCmWs.js',
     'index': 'index.Cl2MLZ2s.js',
     'admin-dashboard': 'admin-dashboard.uN8GgcOK.js',
     'card-display': 'card-display.BlK0n1Xf.js',

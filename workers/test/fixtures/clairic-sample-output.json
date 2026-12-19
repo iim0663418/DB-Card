@@ -1,0 +1,13 @@
+{
+  "answers": {
+    "full_name": { "value": "SENTINEL_PERSON", "confidence": 0.98, "span": [0, 16] },
+    "phone": { "value": "SENTINEL_PHONE", "confidence": 0.9, "span": [18, 32] },
+    "email": { "value": "synthetic@example.invalid", "confidence": 0.9, "span": [34, 59] },
+    "card": { "value": { "name_prefix": null, "name_suffix": null, "organization": "Example Co", "organization_en": null, "organization_full": null, "department": null, "title": null, "website": null, "address": null, "note": "private note" } },
+    "organization_alias": { "value": [] },
+    "social_links": { "value": {} }
+  },
+  "state_text": "SENTINEL_PERSON SENTINEL_PHONE synthetic@example.invalid",
+  "truncated": false,
+  "usage": { "passes": 2, "input_tokens": 120, "output_tokens": 22, "state_tokens": 20, "image_tokens": 80, "schema_tokens": 20 }
+}

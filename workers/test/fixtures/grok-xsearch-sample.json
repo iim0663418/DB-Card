@@ -1,0 +1,6 @@
+{
+  "type": "custom_tool_call",
+  "name": "x_search",
+  "arguments": { "query": "Example Co" },
+  "citations": [{ "uri": "https://x.com/example", "title": "Example" }]
+}

@@ -10,6 +10,14 @@ import { checkAiExtractRateLimit } from '../../../middleware/rate-limit';
 import { geminiGenerateContent } from '../../../utils/gemini-client';
 import { normalizeSocialLinks, type SocialLinks } from './social-links';
 import { sanitizeWebsite } from './website';
+import { resolveExtractFlags } from './extract-flags';
+import { runClairicShadow } from './clairic-shadow';
+import { shouldSample } from './extract-flags';
+import { extractWithClairic, flattenClairicAnswers, buildCardFields } from '../../../utils/clairic-client';
+import { isValidSource, toUnifiedExtractResult, type ProviderExtractResult } from './extract-contract';
+import { generateSummaries } from './summary-enrich';
+import { enrichWithGrok } from './grok-enrich';
+import { transcribeCard } from '../../../utils/card-ocr';
 
 // Time budget (deliberately generous: Gemini vision + multi-query Google Search can be slow).
 // The frontend aborts at 360s (received-cards.js unifiedExtract timeoutMs), so the server total
@@ -17,6 +25,56 @@ import { sanitizeWebsite } from './website';
 const GEMINI_CALL_TIMEOUT_MS = 150_000;  // per Gemini call
 const TOTAL_DEADLINE_MS = 320_000;       // server-side total budget
 const MAX_ATTEMPTS = 2;                   // 1 retry, only if it still fits within TOTAL_DEADLINE_MS
+export const EXTRACT_BUDGET = { clairicMs: 90_000, summaryMs: 90_000, grokMs: 60_000, totalMs: 320_000 } as const;
+
+function retryTransientOnly<T>(fn: () => Promise<T>, deadline: number, callBudgetMs: number): Promise<T> {
+  return retryWithBackoff(fn, MAX_ATTEMPTS, { deadline, callBudgetMs });
+}
+
+async function performClairicExtract(imageBase64: string, mimeType: string, env: Env, deadline: number): Promise<ProviderExtractResult> {
+  if (!env.AI) throw new Error('CLAIRIC_UNAVAILABLE');
+  const started = Date.now();
+  const remaining = Math.min(EXTRACT_BUDGET.clairicMs, deadline - Date.now());
+  if (remaining <= 0) throw new Error('CLAIRIC_TIMEOUT');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), remaining);
+  try {
+    let state: string | undefined;
+    const ocrTimeoutMs = Math.min(remaining, 30_000);
+    try {
+      const transcription = await transcribeCard(env.AI, { imageBase64, mimeType }, { signal: controller.signal, timeoutMs: ocrTimeoutMs });
+      if (transcription.text.trim()) {
+        state = transcription.text;
+        console.info('[UnifiedExtract] Clairic OCR metrics', JSON.stringify({ outcome: 'success', charCount: state.length, latencyMs: transcription.latencyMs }));
+      } else {
+        console.warn('[UnifiedExtract] Clairic OCR metrics', JSON.stringify({ outcome: 'empty', charCount: 0 }));
+      }
+    } catch (error) {
+      const category = error instanceof Error ? error.message.split(':')[0] : 'unknown';
+      console.warn('[UnifiedExtract] Clairic OCR metrics', JSON.stringify({ outcome: 'fallback', category }));
+    }
+    const clairicRemaining = Math.max(1, deadline - Date.now());
+    const response = await extractWithClairic(env.AI, { imageBase64, mimeType, instructions: 'Extract business card fields.', ...(state ? { state } : {}) }, { signal: controller.signal, timeoutMs: clairicRemaining });
+    if (!response || typeof response !== 'object' || !response.answers || response.truncated) throw new Error(response?.truncated ? 'CLAIRIC_TRUNCATED' : 'CLAIRIC_SCHEMA');
+    const flattened = flattenClairicAnswers(response);
+    void buildCardFields;
+    return { fields: flattened.fields, sources: [], meta: { provider: 'clairic', latencyMs: Date.now() - started, passes: response.usage.passes, spanMeta: flattened.spanMeta } };
+  } finally { clearTimeout(timer); }
+}
+
+async function performClairicResult(imageBase64: string, mimeType: string, env: Env, deadline: number): Promise<UnifiedExtractResult> {
+  const provider = await retryTransientOnly(
+    () => performClairicExtract(imageBase64, mimeType, env, deadline),
+    Math.min(deadline, Date.now() + EXTRACT_BUDGET.clairicMs),
+    EXTRACT_BUDGET.clairicMs
+  );
+  const summaryDeadline = Math.min(deadline, Date.now() + EXTRACT_BUDGET.summaryMs);
+  const summary = await Promise.race([
+    generateSummaries({ fields: provider.fields }, { apiKey: env.GEMINI_API_KEY, model: env.GEMINI_LITE_MODEL }),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new Error('SUMMARY_TIMEOUT')), Math.max(0, summaryDeadline - Date.now())))
+  ]);
+  return toUnifiedExtractResult(provider, summary);
+}
 
 interface UnifiedExtractRequest {
   upload_id: string;
@@ -357,8 +415,9 @@ Fallback (set personal_summary_status accordingly):
 export async function handleUnifiedExtract(
   request: Request,
   env: Env,
-  _ctx: ExecutionContext
+  ctx: ExecutionContext
 ): Promise<Response> {
+  const startedAt = Date.now();
   const deadline = Date.now() + TOTAL_DEADLINE_MS;
   let body: UnifiedExtractRequest | null = null;
   let user: { email: string } | null = null;
@@ -414,13 +473,73 @@ export async function handleUnifiedExtract(
     // 6. Detect MIME type
     const mimeType = (upload.image_url as string).endsWith('.png') ? 'image/png' : 'image/jpeg';
 
+    const flags = resolveExtractFlags(env);
+    if (flags.mode === 'clairic_shadow' && env.AI) {
+      ctx.waitUntil(runClairicShadow(env, { imageBase64, mimeType }, deadline));
+    }
+
     // 7. Perform unified extract (OCR + Enrich). Retries only transient upstream errors
     //    and never past the total deadline (see ocr-helpers.retryWithBackoff).
-    const result = await retryWithBackoff(
+    const useClairic = flags.mode === 'clairic' || flags.mode === 'clairic_canary' && shouldSample(flags, body.upload_id);
+    let provider: 'clairic' | 'gemini' = useClairic ? 'clairic' : 'gemini';
+    let result: UnifiedExtractResult;
+    if (useClairic) {
+      try {
+        result = await performClairicResult(imageBase64, mimeType, env, deadline);
+      } catch (error) {
+        provider = 'gemini';
+        const e = error instanceof Error ? error.message : 'unknown';
+        console.warn('[UnifiedExtract] Clairic fallback', JSON.stringify({ category: e.split(':')[0], elapsedMs: Date.now() - (deadline - TOTAL_DEADLINE_MS) }));
+        result = await retryTransientOnly(
+          () => performUnifiedExtract(imageBase64, mimeType, env.GEMINI_API_KEY, env.GEMINI_LITE_MODEL),
+          deadline,
+          GEMINI_CALL_TIMEOUT_MS
+        );
+      }
+    } else {
+      result = await retryTransientOnly(
       () => performUnifiedExtract(imageBase64, mimeType, env.GEMINI_API_KEY, env.GEMINI_LITE_MODEL),
-      MAX_ATTEMPTS,
-      { deadline, callBudgetMs: GEMINI_CALL_TIMEOUT_MS }
-    );
+      deadline,
+      GEMINI_CALL_TIMEOUT_MS
+      );
+    }
+
+    // Keep the established sources response key present in every extraction mode.
+    result.sources = Array.isArray(result.sources) ? result.sources.filter(isValidSource) : [];
+    // 7b. Optional Grok enrichment. Keep failures isolated from the primary extract response.
+    if (env.ENABLE_GROK_ENRICH === 'true' && env.XAI_API_KEY) {
+      const grokDeadline = Math.min(Date.now() + EXTRACT_BUDGET.grokMs, deadline);
+      const grokStarted = Date.now();
+      let metrics = { webCalls: 0, xCalls: 0, inputTokens: 0, outputTokens: 0 };
+      let sources: Array<{ uri: string; title: string }> = [];
+      const grokController = new AbortController();
+      let grokTimer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        const timeout = new Promise<null>(resolve => {
+          grokTimer = setTimeout(() => { grokController.abort(); resolve(null); }, Math.max(0, grokDeadline - Date.now()));
+        });
+        const enriched = await Promise.race([
+          enrichWithGrok(result, env, { deadline: grokDeadline, signal: grokController.signal }),
+          timeout,
+        ]);
+        if (enriched) {
+          metrics = enriched.cost;
+          sources = enriched.sources.filter(isValidSource);
+          // Evidence can support summary text, but is never exposed as a response field.
+          if (enriched.evidence) {
+            result.personal_summary = [result.personal_summary, enriched.evidence].filter(Boolean).join('\n');
+          }
+        }
+      } catch {
+        // Optional enrichment must not block a successful extraction.
+      } finally {
+        if (grokTimer) clearTimeout(grokTimer);
+      }
+      result.sources = sources;
+      console.info('[UnifiedExtract] Grok metrics', JSON.stringify({
+        ...metrics, latencyMs: Date.now() - grokStarted,
+      }));
+    }
 
     // 8. Update OCR status to completed
     await env.DB.prepare(`
@@ -430,6 +549,19 @@ export async function handleUnifiedExtract(
     `).bind(body.upload_id, user.email).run();
 
     // 9. Return result
+    const fieldNonNullCount = [
+      result.name_prefix, result.full_name, result.name_suffix, result.organization,
+      result.organization_en, result.department, result.title, result.phone, result.email,
+      result.website, result.address, ...Object.values(result.social_links),
+      result.organization_alias, result.organization_full, result.company_summary,
+      result.personal_summary, result.personal_summary_status,
+    ].filter(value => value !== null && (typeof value !== 'string' || value.trim() !== '')).length;
+    console.log('[UnifiedExtract] metrics', JSON.stringify({
+      provider,
+      elapsedMs: Date.now() - startedAt,
+      fieldNonNullCount,
+      truncated: false,
+    }));
     return jsonResponse(result);
 
   } catch (error) {

@@ -12,6 +12,13 @@ GOOGLE_CLIENT_ID = "675226781448-akeqtr5d603ad0bcb3tve5hl4a8c164u.apps.googleuse
 GEMINI_MODEL = "gemini-3.8-flash"
 GEMINI_LITE_MODEL = "gemini-3.5-flash-lite"
 GEMINI_EMBEDDING_MODEL = "gemini-embedding-001"
+EXTRACT_MODE = "gemini"
+CLAIRIC_SAMPLE_RATE = "0"
+ENABLE_GROK_ENRICH = "false"
+CLAIRIC_MODEL = "@cf/cloudflare/clairic"
+
+[ai]
+binding = "AI"
 
 # Static Assets
 [assets]

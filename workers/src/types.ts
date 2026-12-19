@@ -2,6 +2,13 @@
 // Based on ADR-002 and ADR-003
 
 export interface Env {
+  // eslint-disable-next-line no-undef
+  AI?: Ai;
+  CLAIRIC_MODEL?: string;
+  XAI_API_KEY?: string;
+  EXTRACT_MODE?: string;
+  CLAIRIC_SAMPLE_RATE?: string;
+  ENABLE_GROK_ENRICH?: string;
   DB: D1Database;
   KV: KVNamespace;  // Used for card type cache only (idempotency moved to DO)
   RATE_LIMITER: DurableObjectNamespace;

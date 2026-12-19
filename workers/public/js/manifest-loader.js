@@ -8,12 +8,12 @@
 
   // Fallback hashes — updated by build process or manually
   var FALLBACK = {
-    'icons': 'icons.sS1r72aF.js',
-    'user-portal': 'user-portal.E_MpCmWs.js',
-    'index': 'index.Cl2MLZ2s.js',
-    'admin-dashboard': 'admin-dashboard.uN8GgcOK.js',
-    'card-display': 'card-display.BlK0n1Xf.js',
-    'qr-quick': 'qr-quick.HcaXRGQV.js'
+    'icons': 'icons.D6_QPkdm.js',
+    'user-portal': 'user-portal.CmFON_Op.js',
+    'index': 'index.BWfRpgys.js',
+    'admin-dashboard': 'admin-dashboard.DpEtO190.js',
+    'card-display': 'card-display.PdicAmDz.js',
+    'qr-quick': 'qr-quick.DC9oDaoy.js'
   };
 
   // Determine which entries this page needs

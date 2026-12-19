@@ -845,6 +845,11 @@ const ReceivedCards = {
     this._actionDelegationBound = true;
 
     document.addEventListener('click', (e) => {
+      const advancedIntelButton = e.target.closest('[data-action="advanced-intel-person"]');
+      if (advancedIntelButton) {
+        this.fetchAdvancedIntel(advancedIntelButton, 'person');
+        return;
+      }
       const el = e.target.closest('[data-rc-action]');
       if (!el) return;
       const uuid = el.dataset.uuid;
@@ -868,6 +873,109 @@ const ReceivedCards = {
       const parent = img.parentElement;
       if (parent) parent.innerHTML = THUMBNAIL_PLACEHOLDER_SVG;
     }, true);
+  },
+
+  async fetchAdvancedIntel(button, scope = 'company') {
+    const uuid = button.dataset.uuid;
+    const result = document.getElementById('advanced-intel-result');
+    const error = document.getElementById('advanced-intel-error');
+    const originalLabel = button.textContent;
+    if (!uuid || !result || !error) return;
+
+    button.disabled = true;
+    button.textContent = '查詢中…';
+    result.textContent = '';
+    result.classList.add('hidden');
+    error.textContent = '';
+    error.classList.add('hidden');
+    try {
+      const csrfToken = sessionStorage.getItem('csrfToken');
+      const response = await fetch(`/api/user/received-cards/${encodeURIComponent(uuid)}/advanced-intel`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(csrfToken && { 'X-CSRF-Token': csrfToken })
+        },
+        body: JSON.stringify({ scope })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const code = payload?.error?.code;
+        const messages = {
+          TOOL_NOT_EXECUTED: '未取得可驗證來源，請稍後再試',
+          NO_VERIFIED_SOURCES: '查無可信來源',
+          NO_CONTENT: '查無可用情報',
+          UPSTREAM_TIMEOUT: '查詢逾時，請再試一次',
+          USAGE_UNVERIFIED: '無法驗證用量，請稍後再試',
+          SCOPE_DISABLED: '此功能尚未啟用',
+          INVALID_SCOPE: '查詢失敗，請稍後再試'
+        };
+        if (response.status === 401) throw new Error('登入已過期');
+        if (response.status === 429) throw new Error('請求過於頻繁');
+        throw new Error(messages[code] || '查詢失敗，請稍後再試');
+      }
+      this.renderAdvancedIntel(payload?.data || {});
+    } catch (requestError) {
+      error.textContent = requestError.message || '查詢失敗，請稍後再試';
+      error.classList.remove('hidden');
+    } finally {
+      button.disabled = false;
+      button.textContent = originalLabel;
+    }
+  },
+
+  renderAdvancedIntel(data) {
+    const result = document.getElementById('advanced-intel-result');
+    if (!result) return;
+    result.textContent = '';
+    const summary = document.createElement('p');
+    summary.className = 'text-sm text-slate-700 whitespace-pre-wrap';
+    summary.textContent = typeof data.summary === 'string' ? data.summary : '';
+    result.appendChild(summary);
+    if (Array.isArray(data.sources)) {
+      const list = document.createElement('ul');
+      list.className = 'mt-2 space-y-1 text-sm';
+      data.sources.forEach((source) => {
+        if (typeof source?.uri !== 'string' || !source.uri.startsWith('https://')) return;
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = source.uri;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = typeof source.title === 'string' ? source.title : source.uri;
+        link.className = 'text-blue-600 hover:underline break-all';
+        item.appendChild(link);
+        list.appendChild(item);
+      });
+      if (list.children.length) result.appendChild(list);
+    }
+    if (data.updatedAt) {
+      const updatedAt = new Date(data.updatedAt);
+      if (!Number.isNaN(updatedAt.getTime())) {
+        const updated = document.createElement('p');
+        updated.className = 'mt-2 text-xs text-slate-500';
+        updated.textContent = `更新時間：${updatedAt.toLocaleString('zh-TW')}`;
+        result.appendChild(updated);
+      }
+    }
+    result.classList.remove('hidden');
+  },
+
+  async loadStoredAdvancedIntel(uuid) {
+    try {
+      const response = await fetch('/api/user/received-cards/' + encodeURIComponent(uuid) + '/advanced-intel?scope=person', {
+        credentials: 'include'
+      });
+      if (response.status === 404) return;
+      if (!response.ok) {
+        console.warn(`[AdvancedIntel] load failed status=${response.status}`);
+        return;
+      }
+      const payload = await response.json();
+      if (payload?.success && payload?.data) this.renderAdvancedIntel(payload.data);
+    } catch (_error) {
+      console.warn('[AdvancedIntel] load failed');
+    }
   },
 
   /** Escape for use inside a double-quoted HTML attribute. */
@@ -2417,6 +2525,19 @@ const ReceivedCards = {
         this.renderDetailField('updated', `最後更新：${formatted}`);
       }
 
+      // Reset advanced intelligence UI for the currently opened card.
+      const advancedIntelButton = document.querySelector('[data-action="advanced-intel-person"]');
+      if (advancedIntelButton) {
+        advancedIntelButton.dataset.uuid = uuid;
+        advancedIntelButton.disabled = false;
+        advancedIntelButton.textContent = '查個人';
+      }
+      const advancedIntelResult = document.getElementById('advanced-intel-result');
+      const advancedIntelError = document.getElementById('advanced-intel-error');
+      if (advancedIntelResult) { advancedIntelResult.textContent = ''; advancedIntelResult.classList.add('hidden'); }
+      if (advancedIntelError) { advancedIntelError.textContent = ''; advancedIntelError.classList.add('hidden'); }
+      // Advanced intelligence is temporarily disabled; keep the loader for restoration.
+
       // 渲染 AI 狀態（根據 sources 判斷）
       this.renderAIStatus(card);
 
@@ -2740,6 +2861,10 @@ const ReceivedCards = {
   },
 
   closeCardDetailModal() {
+    const result = document.getElementById('advanced-intel-result');
+    const error = document.getElementById('advanced-intel-error');
+    if (result) { result.textContent = ''; result.classList.add('hidden'); }
+    if (error) { error.textContent = ''; error.classList.add('hidden'); }
     const modal = document.getElementById('cardDetailModal');
     if (modal) {
       modal.classList.add('hidden');

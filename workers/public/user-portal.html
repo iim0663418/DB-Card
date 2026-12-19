@@ -766,6 +766,18 @@
                     <ul id="sources-list" class="text-sm space-y-1"></ul>
                 </div>
 
+                <!-- Advanced Intelligence -->
+                <div id="advanced-intel-section" class="hidden space-y-3 border-t border-slate-200 pt-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-sm font-bold text-slate-700">進階情報</h3>
+                        <div class="flex gap-2">
+                            <button type="button" data-action="advanced-intel-person" data-uuid="" class="px-3 py-2 rounded-lg text-sm font-bold text-white bg-[var(--moda-accent)] hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed">查個人</button>
+                        </div>
+                    </div>
+                    <div id="advanced-intel-result" class="hidden"></div>
+                    <div id="advanced-intel-error" class="hidden text-red-600 text-sm"></div>
+                </div>
+
                 <!-- Actions -->
                 <div class="flex gap-3">
                     <button id="detail-edit-btn" class="flex-1 py-4 bg-blue-100 text-blue-700 rounded-2xl font-black uppercase tracking-wider hover:bg-blue-200 transition-colors">

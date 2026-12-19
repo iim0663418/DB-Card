@@ -1,9 +1,47 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildMinimizedSearchPayload, grokSearch, parseGrokCitations, parseToolEvidence } from '../src/utils/grok-client';
+import { buildMinimizedSearchPayload, describeResponseShape, extractResponseText, grokSearch, MAX_TOOL_CALLS, parseGrokCitations, parseToolEvidence } from '../src/utils/grok-client';
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('Grok adapter', () => {
+  it('extracts supported response text structures and reports the source', () => {
+    const fixtures = [
+      [{ output: [{ type: 'message', content: [{ type: 'output_text', text: 'A' }] }] }, 'output.content.text'],
+      [{ output: [{ type: 'message', text: 'B' }] }, 'output.text'],
+      [{ output_text: 'C' }, 'output_text'],
+      [{ choices: [{ message: { content: 'D' } }] }, 'choices.message.content'],
+    ] as const;
+    for (const [fixture, source] of fixtures) expect(extractResponseText(fixture)).toMatchObject({ text: source === 'output.content.text' ? 'A' : source === 'output.text' ? 'B' : source === 'output_text' ? 'C' : 'D', usedSource: source });
+    expect(extractResponseText({ output: [{ type: 'message', content: [{ type: 'refusal', text: 'ignore' }] }] })).toMatchObject({ text: '', usedSource: 'none' });
+    expect(extractResponseText({ response: { output_text: 'wrapped' } })).toMatchObject({ text: 'wrapped', usedSource: 'response.output_text' });
+  });
+  it('reports candidate lengths and shape without exposing text', () => {
+    const fixture = { output: [
+      { type: 'reasoning', content: [{ type: 'summary_text', text: 'secret reasoning' }] },
+      { type: 'web_search_call', content: [] },
+      { type: 'custom_tool_call', content: [] },
+      { type: 'message', content: [{ type: 'output_text', text: 'answer secret' }, { type: 'annotation', text: '' }] },
+    ], output_text: 'answer secret', choices: [{ message: { content: 'choice' } }] };
+    const shape = describeResponseShape(fixture);
+    expect(JSON.parse(shape)).toEqual({
+      output: [
+        { type: 'reasoning', content: [{ type: 'summary_text', len: 16 }] },
+        { type: 'web_search_call', content: [] }, { type: 'custom_tool_call', content: [] },
+        { type: 'message', content: [{ type: 'output_text', len: 13 }, { type: 'annotation', len: 0 }] },
+      ],
+      topLevelKeys: ['choices', 'output', 'output_text'], outputTextLen: 13,
+    });
+    expect(shape).not.toContain('secret');
+    expect(extractResponseText(fixture).candidateLens).toEqual({
+      'output.content.text': 13, 'output.text': 0, output_text: 13,
+      'choices.message.content': 6, 'response.output_text': 0,
+    });
+  });
+
+  it('extracts text only from output_text or text content blocks', () => {
+    expect(extractResponseText({ output: [{ content: [{ type: 'reasoning', text: 'not answer' }, { type: 'text', text: 'answer' }] }] }))
+      .toMatchObject({ text: 'answer', usedSource: 'output.content.text' });
+  });
   it('minimizes fields and excludes private/PII and OCR content', () => {
     const payload = buildMinimizedSearchPayload({
       organization: 'Acme', organization_en: 'Acme Inc', title: 'Director', full_name: 'Person',
@@ -14,6 +52,54 @@ describe('Grok adapter', () => {
       'data:image/png;base64,QUJDREVGRw==', 'OCR-SENTINEL-FULL-TEXT']) expect(serialized).not.toContain(forbidden);
     expect(serialized).not.toContain('Person');
     expect(payload.queryCount).toEqual({ web: 1, x: 1 });
+  });
+
+  it('can select only x_search and defaults to both tools', () => {
+    const xOnly = buildMinimizedSearchPayload({
+      organization: 'Acme', full_name: 'Ada Lovelace', title: 'Engineer',
+      allowPersonName: true, tools: ['x'], maxTurns: 5,
+    });
+    expect(xOnly.body).toMatchObject({ tools: [{ type: 'x_search', max_turns: 1 }] });
+    expect((xOnly.body as { input: Array<{ content: string }> }).input[0].content).toContain('MUST');
+    expect((xOnly.body as { input: Array<{ content: string }> }).input[0].content).toContain('x_search');
+    expect((xOnly.body as { input: Array<{ content: string }> }).input[0].content).toContain(`at most ${MAX_TOOL_CALLS}`);
+    expect((xOnly.body as { input: Array<{ content: string }> }).input[0].content).toContain('Cite available sources as [n]');
+    expect((xOnly.body as { input: Array<{ content: string }> }).input[0].content).toContain('each on one line');
+    expect((xOnly.body as { input: Array<{ content: string }> }).input[0].content).toContain('3–6');
+    const xPrompt = (xOnly.body as { input: Array<{ content: string }> }).input[0].content;
+    const currentRoleIndex = xPrompt.indexOf('現職與所屬組織');
+    const recentActivityIndex = xPrompt.indexOf('近期公開動態');
+    const networkIndex = xPrompt.indexOf('關聯人脈');
+    expect(currentRoleIndex).toBeGreaterThanOrEqual(0);
+    expect(recentActivityIndex).toBeGreaterThan(currentRoleIndex);
+    expect(networkIndex).toBeGreaterThan(recentActivityIndex);
+    expect(xPrompt).toContain('關聯人脈');
+    expect(xPrompt).toContain('NEVER over 400 characters');
+    expect(xPrompt).toContain('（未經來源確認）');
+    expect(xOnly.queryCount).toEqual({ web: 0, x: 1 });
+    const defaults = buildMinimizedSearchPayload({ organization: 'Acme', allowPersonName: false, maxTurns: 1 });
+    expect(defaults.queryCount).toEqual({ web: 1, x: 1 });
+  });
+
+  it('requires web_search when only web is selected and both tools when both are selected', () => {
+    const webOnly = buildMinimizedSearchPayload({ organization: 'Acme', allowPersonName: false, tools: ['web'], maxTurns: 1 });
+    const webPrompt = (webOnly.body as { input: Array<{ content: string }> }).input[0].content;
+    expect(webPrompt).toContain('MUST');
+    expect(webPrompt).toContain('web_search');
+    expect(webPrompt).toContain(`at most ${MAX_TOOL_CALLS}`);
+    expect(webPrompt).toContain('industry, scale, official website, and recent events');
+    const both = buildMinimizedSearchPayload({ organization: 'Acme', allowPersonName: false, maxTurns: 1 });
+    const bothPrompt = (both.body as { input: Array<{ content: string }> }).input[0].content;
+    expect((both.body as { tools: Array<{ type: string }> }).tools).toEqual([{ type: 'web_search' }, { type: 'x_search', max_turns: 1 }]);
+    expect(bothPrompt).toContain('web_search first');
+    expect(bothPrompt).toContain('at most 2 tool calls total');
+    expect(bothPrompt).toContain('現職與所屬組織');
+    expect(bothPrompt).toContain('近期公開動態');
+    expect(bothPrompt).toContain('關聯人脈');
+    expect(bothPrompt).toContain('each on one line');
+    expect(bothPrompt).toContain('[n]');
+    expect(bothPrompt).toContain('NEVER over 400 characters');
+    expect(bothPrompt).toContain('（未經來源確認）');
   });
 
   it('retries 429 once then succeeds', async () => {
